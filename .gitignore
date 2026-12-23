@@ -1,0 +1,17 @@
+# Python caches
+__pycache__/
+*.pyc
+
+# Generated Xcode project & build outputs (re-generated cleanly via xcodegen & sync script)
+ios-app/PeekabooMochi.xcodeproj/
+ios-app/build/
+ios-app/PeekabooMochi/WebApp/
+dist/
+
+# Unused voice audition & legacy backups (keeps repo light & push fast)
+assets/audio/audition/
+assets/audio/en_backup_edge_tts/
+
+# OS junk
+.DS_Store
+Thumbs.db

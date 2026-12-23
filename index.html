@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Peekaboo Mochi" />
+  <title>Peekaboo Mochi! Open Island 🐾</title>
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/icons/icon-180.png" />
+  <link rel="apple-touch-icon" sizes="167x167" href="assets/icons/icon-167.png" />
+  <link rel="apple-touch-icon" sizes="152x152" href="assets/icons/icon-152.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="assets/icons/icon-192.png" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="stylesheet" href="css/main.css" />
+</head>
+<body>
+  <div id="app" class="app-root">
+    <!-- Full-Screen 60fps 2.5D Open-World Canvas -->
+    <canvas id="world-canvas" class="world-canvas"></canvas>
+
+    <!-- Floating Contextual Big Bouncy Action Bubble (auto-appears near interactive landmarks) -->
+    <button id="context-action-btn" class="context-action-btn hidden" type="button">
+      <span id="context-action-icon" class="ctx-icon">🤚</span>
+      <span id="context-action-label" class="ctx-label">Shake!</span>
+    </button>
+
+    <!-- ==================== TOP HUD ==================== -->
+    <header class="ow-hud-top">
+      <!-- Top-Left: Circular Fog-of-War Mini-Map + Weather / Situational Event Trigger Pill -->
+      <div class="hud-left-cluster">
+        <button id="btn-open-map" class="minimap-btn" type="button" aria-label="Open World Map">
+          <canvas id="minimap-canvas" width="108" height="108"></canvas>
+          <span class="minimap-badge">🗺️</span>
+        </button>
+
+        <div class="weather-pill" role="group" aria-label="Weather and Story Events">
+          <button class="weather-btn active" data-weather="sunny" type="button" title="Sunny / Hot Sun" aria-label="Sunny">☀️</button>
+          <button class="weather-btn" data-weather="rainy" type="button" title="Rainstorm Event!" aria-label="Rainy">🌧️</button>
+          <button class="weather-btn" data-weather="windy" type="button" title="Windy Hat Chase!" aria-label="Windy">🍃</button>
+          <button class="weather-btn" data-weather="night" type="button" title="Sleepy Night!" aria-label="Night">🌙</button>
+        </div>
+      </div>
+
+      <!-- Top-Center: ALWAYS-CLEAR VISUAL STORY MISSION CARD (Icons + Voice Hint + Paw Guide!) -->
+      <div class="hud-center-cluster">
+        <button id="quest-card-btn" class="quest-card-btn" type="button" aria-label="Current Mission Hint">
+          <div id="quest-visual-formula" class="quest-visual-formula">🍎🌳 ➔ 🤚</div>
+          <div class="quest-text-col">
+            <div id="quest-title-text" class="quest-title-text">Shake Apple Tree!</div>
+            <div class="quest-sub-row">
+              <span id="hud-biome-chip" class="biome-mini-chip">🏡 Cozy Village</span>
+              <span id="hud-parade-icons" class="parade-mini-chip">🐾 0</span>
+            </div>
+          </div>
+          <span class="quest-hint-speaker">🔊</span>
+        </button>
+      </div>
+
+      <!-- Top-Right: Sail Home, Stars, Discovery Book, BGM Music Toggle & Voice Speaker -->
+      <div class="hud-right-cluster">
+        <button id="btn-sail-home-hud" class="hud-pill-btn home-sail hidden" type="button" aria-label="Sail Home">
+          <span>🏡⛵</span>
+        </button>
+
+        <div class="hud-stat-pill stars">
+          <span>⭐</span>
+          <span id="hud-star-count">0</span>
+        </div>
+
+        <button id="btn-open-dex" class="hud-pill-btn dex" type="button" aria-label="Discovery Book">
+          <span>📖</span>
+          <span id="hud-dex-count">0/25</span>
+          <span id="hud-new-dot" class="mini-new-dot hidden">!</span>
+        </button>
+
+        <button id="btn-zoom-toggle" class="hud-circle-btn zoom-btn" type="button" title="Switch Camera Distance" aria-label="Switch Camera Distance">
+          <span id="zoom-icon">🔍</span>
+        </button>
+
+        <button id="btn-bgm-toggle" class="hud-circle-btn music-on" type="button" title="Toggle Background Music" aria-label="Toggle Music">
+          <span id="bgm-icon">🎵</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- ==================== MODAL 1: FULL-SCREEN EXPLORER WORLD MAP ==================== -->
+    <div id="map-modal" class="ow-modal hidden">
+      <div class="ow-modal-card map-card">
+        <div class="modal-header">
+          <div class="modal-title-group">
+            <span class="modal-emoji">🗺️</span>
+            <h2 id="map-modal-title" class="modal-title">Mochi's Paw Island</h2>
+            <span id="map-explored-pill" class="explored-pill">20% Explored</span>
+          </div>
+          <button id="btn-close-map" class="modal-close-btn" type="button" aria-label="Close Map">✕</button>
+        </div>
+
+        <div class="big-map-wrap">
+          <canvas id="big-map-canvas" width="640" height="440"></canvas>
+        </div>
+
+        <div class="map-fast-travel">
+          <button id="btn-travel-home" class="travel-pill" type="button">🏡 House</button>
+          <button id="btn-travel-orchard" class="travel-pill" type="button">🎪 Berry Café</button>
+          <button id="btn-travel-forest" class="travel-pill" type="button">⛺ Woods Gazebo</button>
+          <button id="btn-travel-snow" class="travel-pill" type="button">🧊 Snow Igloo</button>
+          <button id="btn-travel-music" class="travel-pill" type="button">🎵 Music Stage</button>
+          <button id="btn-travel-beach" class="travel-pill" type="button">🍦 Beach Pier</button>
+          <button id="btn-travel-pier" class="travel-pill sail" type="button">⛵ Mystery Boat</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== MODAL 2: BACKPACK, WARDROBE & DISHES ==================== -->
+    <div id="bag-modal" class="ow-modal hidden">
+      <div class="ow-modal-card bag-card">
+        <div class="modal-header">
+          <div class="drawer-tabs">
+            <button class="drawer-tab active" data-bagtab="kitchen" type="button">
+              <span>🍎 Food</span>
+              <span id="bag-count-kitchen" class="tab-sub">0/8</span>
+            </button>
+            <button class="drawer-tab" data-bagtab="bedroom" type="button">
+              <span>☂️ Gear &amp; Dress</span>
+              <span id="bag-count-bedroom" class="tab-sub">0/9</span>
+            </button>
+            <button class="drawer-tab" data-bagtab="garden" type="button">
+              <span>🦆 Toys &amp; Pals</span>
+              <span id="bag-count-garden" class="tab-sub">0/8</span>
+            </button>
+            <button class="drawer-tab" data-bagtab="recipes" type="button">
+              <span>🍳 Dishes</span>
+              <span id="bag-count-recipes" class="tab-sub">0/12</span>
+            </button>
+          </div>
+
+          <div class="modal-right-actions">
+            <button id="btn-bag-clear-outfit" class="clear-outfit-pill" type="button" title="Reset Outfit">✨ Fresh</button>
+            <button id="btn-close-bag" class="modal-close-btn" type="button" aria-label="Close Backpack">✕</button>
+          </div>
+        </div>
+
+        <div id="bag-items-grid" class="bag-items-grid"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/words_data.js"></script>
+  <script src="js/illustrations.js"></script>
+  <script src="js/audio_engine.js"></script>
+  <script src="js/world_gen.js"></script>
+  <script src="js/world_renderer.js"></script>
+  <script src="js/game.js"></script>
+</body>
+</html>

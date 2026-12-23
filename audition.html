@@ -1,0 +1,819 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>🐾 Peekaboo Mochi · 百炼 TTS 配音对比试听台</title>
+  <style>
+    :root {
+      --bg: #fff9f0;
+      --card: #ffffff;
+      --ink: #2d2638;
+      --muted: #6b6478;
+      --border: #efe4d2;
+      --accent: #ff6b8b;
+      --accent-soft: #fff0f4;
+      --teal: #14b8a6;
+      --teal-soft: #ecfdf5;
+      --amber: #f59e0b;
+      --amber-soft: #fffbeb;
+      --purple: #7c3aed;
+      --purple-soft: #f5f3ff;
+      --shadow: 0 8px 24px rgba(55, 36, 20, 0.07);
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: radial-gradient(circle at top right, #fff1e6 0%, var(--bg) 52%, #f4f9ff 100%);
+      color: var(--ink);
+      padding-bottom: 96px;
+    }
+
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(255, 250, 243, 0.92);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 20px;
+    }
+
+    .header-inner {
+      max-width: 1180px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .title-box h1 {
+      margin: 0;
+      font-size: 20px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .title-box p {
+      margin: 4px 0 0;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .seg {
+      display: inline-flex;
+      background: #f3eadb;
+      padding: 3px;
+      border-radius: 999px;
+      gap: 2px;
+    }
+    .seg button {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 600;
+      padding: 6px 13px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: all 0.16s ease;
+    }
+    .seg button.active {
+      background: #fff;
+      color: var(--ink);
+      box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+    }
+
+    .stop-btn {
+      border: 1px solid #fecdd3;
+      background: #fff1f2;
+      color: #e11d48;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 7px 14px;
+      border-radius: 999px;
+      cursor: pointer;
+    }
+    .stop-btn:hover { background: #ffe4e6; }
+
+    main {
+      max-width: 1180px;
+      margin: 22px auto 0;
+      padding: 0 20px;
+    }
+
+    .tip-banner {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--accent);
+      border-radius: 14px;
+      padding: 12px 16px;
+      font-size: 13.5px;
+      color: #4b4458;
+      margin-bottom: 22px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      box-shadow: var(--shadow);
+    }
+
+    .group-section {
+      margin-bottom: 28px;
+    }
+    .group-header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin: 0 0 12px;
+      font-size: 16px;
+      font-weight: 700;
+    }
+    .group-dot {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+    .dot-baseline { background: #94a3b8; }
+    .dot-qwen3 { background: #ff6b8b; }
+    .dot-qa31 { background: #7c3aed; }
+    .dot-cv3 { background: #14b8a6; }
+
+    .cards-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+      gap: 16px;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1.5px solid var(--border);
+      border-radius: 18px;
+      padding: 16px;
+      box-shadow: var(--shadow);
+      transition: transform 0.16s ease, border-color 0.16s ease;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .card.starred {
+      border-color: var(--amber);
+      box-shadow: 0 10px 26px rgba(245, 158, 11, 0.16);
+    }
+    .card.baseline-card {
+      background: linear-gradient(135deg, #f8fafc 0%, #ffffff 100%);
+      border-style: dashed;
+    }
+
+    .card-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+    }
+    .card-name {
+      font-size: 17px;
+      font-weight: 700;
+      margin: 0;
+    }
+    .card-meta {
+      margin-top: 4px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+    .pill {
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 2px 9px;
+      border-radius: 999px;
+    }
+    .pill-model { background: #f1f5f9; color: #475569; font-family: ui-monospace, Consolas, monospace; }
+    .pill-qwen3 { background: var(--accent-soft); color: #e11d48; }
+    .pill-qa31 { background: var(--purple-soft); color: var(--purple); }
+    .pill-cv3 { background: var(--teal-soft); color: #0f766e; }
+    .pill-baseline { background: #e2e8f0; color: #334155; }
+
+    .card-desc {
+      margin: 0;
+      font-size: 13px;
+      color: var(--muted);
+      line-height: 1.45;
+    }
+
+    .card-actions {
+      display: flex;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    .icon-btn {
+      border: 1px solid var(--border);
+      background: #fffaf3;
+      color: var(--ink);
+      border-radius: 10px;
+      padding: 6px 10px;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .icon-btn:hover { background: #ffedd5; border-color: #fdba74; }
+    .icon-btn.star-active {
+      background: var(--amber);
+      border-color: var(--amber);
+      color: #fff;
+    }
+    .icon-btn.playing {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    .lines-list {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .line-btn {
+      width: 100%;
+      border: 1px solid #f0e7da;
+      background: #fdfbf7;
+      border-radius: 12px;
+      padding: 8px 11px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      cursor: pointer;
+      text-align: left;
+      transition: all 0.14s ease;
+    }
+    .line-btn:hover {
+      background: #fff2e2;
+      border-color: #f7c59f;
+    }
+    .line-btn.playing {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px rgba(255, 107, 139, 0.18);
+    }
+
+    .play-dot {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: #fff;
+      border: 1px solid #e5d9c5;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+      flex-shrink: 0;
+      color: var(--accent);
+    }
+    .line-btn.playing .play-dot {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    .line-content {
+      min-width: 0;
+      flex: 1;
+    }
+    .line-title {
+      font-size: 12px;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .line-text {
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--ink);
+      margin-top: 1px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* Compare-by-Line View */
+    .line-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+    .line-tab {
+      border: 1.5px solid var(--border);
+      background: #fff;
+      color: var(--ink);
+      border-radius: 14px;
+      padding: 10px 14px;
+      cursor: pointer;
+      text-align: left;
+      transition: all 0.15s;
+    }
+    .line-tab.active {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+    .line-tab .lt-label { font-size: 12px; color: var(--muted); font-weight: 600; }
+    .line-tab .lt-text { font-size: 14px; font-weight: 700; margin-top: 2px; }
+
+    .compare-table {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .compare-row {
+      background: #fff;
+      border: 1.5px solid var(--border);
+      border-radius: 14px;
+      padding: 12px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      box-shadow: var(--shadow);
+      cursor: pointer;
+      transition: all 0.14s;
+    }
+    .compare-row:hover { border-color: #f7c59f; background: #fffaf3; }
+    .compare-row.playing {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+    .compare-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+    .compare-info { min-width: 0; }
+    .compare-info strong { font-size: 15px; display: block; }
+    .compare-info span { font-size: 12.5px; color: var(--muted); }
+
+    /* Bottom Selection Bar */
+    .bottom-bar {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      background: rgba(45, 38, 56, 0.96);
+      color: #fff;
+      padding: 12px 20px;
+      z-index: 30;
+      box-shadow: 0 -6px 24px rgba(0,0,0,0.14);
+    }
+    .bottom-inner {
+      max-width: 1180px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 13.5px;
+    }
+    .copy-btn {
+      border: none;
+      background: linear-gradient(135deg, #ff6b8b 0%, #ff8e53 100%);
+      color: #fff;
+      font-weight: 700;
+      padding: 8px 16px;
+      border-radius: 999px;
+      cursor: pointer;
+      font-size: 13px;
+    }
+    .copy-btn:hover { opacity: 0.92; }
+
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="header-inner">
+      <div class="title-box">
+        <h1>🐾 Peekaboo Mochi · 百炼 TTS 配音对比试听台</h1>
+        <p>对比当前 Edge-TTS 原版与百炼 3 大系列 9 款热门童声/萌音（点击即播，自动无缝切换）</p>
+      </div>
+      <div class="toolbar">
+        <div class="seg" id="viewSeg">
+          <button class="active" data-view="cards">按音色卡片</button>
+          <button data-view="compare">同句秒切对比</button>
+        </div>
+        <div class="seg" id="fxSeg" title="对比原始干声 vs 游戏内轻度木屋温暖润色">
+          <button class="active" data-fx="dry">🎙️ 百炼原声直听</button>
+          <button data-fx="warm">🏡 叠加游戏温暖混响</button>
+        </div>
+        <div class="seg" id="rateSeg" title="试听语速">
+          <button data-rate="0.92">0.92x 慢速磨耳朵</button>
+          <button class="active" data-rate="1.0">1.0x 原速</button>
+        </div>
+        <button class="stop-btn" id="stopBtn">⏹ 停止</button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <div class="tip-banner">
+      <div>
+        💡 <b>试听建议：</b>先点 <b>「同句秒切对比」</b> 重点听 <code>Uh-oh! Rain!</code> 和 <code>Brrr! Cold ice cream!</code>，最能听出「原版干涩」和「百炼演技」的差距！听到喜欢的音色点右上角 <b>☆ 收藏</b>，回来告诉我名字即可一键全量替换 135 条。
+      </div>
+      <div id="fxStatus" style="font-size:12px;color:#7c3aed;font-weight:600;"></div>
+    </div>
+
+    <div id="cardsView"></div>
+
+    <div id="compareView" class="hidden">
+      <div class="line-tabs" id="lineTabs"></div>
+      <div class="compare-table" id="compareTable"></div>
+    </div>
+  </main>
+
+  <div class="bottom-bar">
+    <div class="bottom-inner">
+      <div id="starSummary">⭐ 还没有收藏心仪音色 —— 在卡片或对比行点击 <b>☆ 收藏</b> 标记候选</div>
+      <button class="copy-btn" id="copyBtn">📋 复制已选音色（回复即可全量生成）</button>
+    </div>
+  </div>
+
+  <script>
+    const FALLBACK_DATA = {
+      lines: [
+        { id: "hello", label: "元气打招呼", mood: "欢快活泼 / 开场互动", text: "Hi! I'm Mochi! Let's play peekaboo!" },
+        { id: "ask_apple", label: "磨耳朵提问", mood: "好奇悬念 / 慢速清晰", text: "Where is... Apple?" },
+        { id: "ev_rain_alert", label: "突发下雨惊呼", mood: "可爱小惊讶 / 情境冒险", text: "Uh-oh! Rain! Find an umbrella, or hide inside!" },
+        { id: "react_icecream", label: "搞笑冻发抖", mood: "拟声搞笑 / 惊喜发抖", text: "Brrr! Cold ice cream!" },
+        { id: "ev_sleepy_night", label: "晚安哄睡", mood: "温柔轻声 / 困倦摇篮曲", text: "Yawn! Sleepy night! Go to bed!" }
+      ],
+      candidates: [
+        { id: "edge_ana", group: "baseline", groupTitle: "原版对照（当前游戏配音）", model: "edge-tts", voice: "en-US-AnaNeural", name: "AnaNeural（当前原版）", tag: "原版基线", desc: "当前项目使用的 Edge-TTS 美式女童，用于直接对比干涩程度与表现力。" },
+        { id: "qwen3_Bunny", group: "qwen3", groupTitle: "系列 A：qwen3-tts-flash（千问3 拟人多语种，软萌自然呼吸感）", model: "qwen3-tts-flash", voice: "Bunny", name: "Bunny · 萌小姬", tag: "超萌女童", desc: "官方“萌属性爆棚”小女孩声线，奶萌俏皮，很有小猫 Mochi 的角色感。" },
+        { id: "qwen3_Bella", group: "qwen3", groupTitle: "系列 A：qwen3-tts-flash（千问3 拟人多语种，软萌自然呼吸感）", model: "qwen3-tts-flash", voice: "Bella", name: "Bella · 萌宝", tag: "活泼萌娃", desc: "灵动活泼小萝莉/萌娃音色，语调跳跃感强，适合儿童互动。" },
+        { id: "qwen3_Momo", group: "qwen3", groupTitle: "系列 A：qwen3-tts-flash（千问3 拟人多语种，软萌自然呼吸感）", model: "qwen3-tts-flash", voice: "Momo", name: "Momo · 茉兔", tag: "俏皮搞怪", desc: "撒娇搞怪、逗你开心的灵动声线，互动戏感丰富。" },
+        { id: "qwen3_Pip", group: "qwen3", groupTitle: "系列 A：qwen3-tts-flash（千问3 拟人多语种，软萌自然呼吸感）", model: "qwen3-tts-flash", voice: "Pip", name: "Pip · 顽皮小孩", tag: "童真男童", desc: "调皮捣蛋充满童真的小男孩声线，像动画片里机灵鬼。" },
+        { id: "qwen3_Cherry", group: "qwen3", groupTitle: "系列 A：qwen3-tts-flash（千问3 拟人多语种，软萌自然呼吸感）", model: "qwen3-tts-flash", voice: "Cherry", name: "Cherry · 芊悦", tag: "绘本老师", desc: "阳光积极、亲切自然的小姐姐，英语磨耳朵清晰度和亲和力极高。" },
+        { id: "qa31_longpaopao", group: "qa31", groupTitle: "系列 B：qwen-audio-3.1-tts-flash（百炼新一代旗舰，支持逐句自由演技指令！）", model: "qwen-audio-3.1-tts-flash", voice: "longpaopao_v3.1", name: "龙泡泡 3.1（longpaopao_v3.1）", tag: "5~6岁软糯女童 + 演技指令", desc: "儿童故事机软糯女童音，叠加逐句自由演技指令（惊讶/发抖/打哈欠哄睡）。" },
+        { id: "qa31_longjielidou", group: "qa31", groupTitle: "系列 B：qwen-audio-3.1-tts-flash（百炼新一代旗舰，支持逐句自由演技指令！）", model: "qwen-audio-3.1-tts-flash", voice: "longjielidou_v3.1", name: "龙杰力豆 3.1（longjielidou_v3.1）", tag: "活泼男童 + 演技指令", desc: "清脆顽皮小男孩音色，叠加逐句自由情感与情境演技指令。" },
+        { id: "qa31_longanhuan", group: "qa31", groupTitle: "系列 B：qwen-audio-3.1-tts-flash（百炼新一代旗舰，支持逐句自由演技指令！）", model: "qwen-audio-3.1-tts-flash", voice: "longanhuan_v3.1", name: "龙安欢 3.1（longanhuan_v3.1）", tag: "欢脱元气少女 + 演技指令", desc: "元气满满、情绪张力极强的陪伴音色，适合夸张卡通表现力。" },
+        { id: "cv3_longhuhu", group: "cv3", groupTitle: "系列 C：cosyvoice-v3-flash（CosyVoice v3 标杆童声 + 情感指令）", model: "cosyvoice-v3-flash", voice: "longhuhu_v3", name: "龙呼呼 v3（longhuhu_v3）", tag: "天真女童标杆", desc: "CosyVoice v3 童声标杆音色（6~10岁天真烂漫女童），支持中英文与情感指令。" }
+      ]
+    };
+
+    let DATA = FALLBACK_DATA;
+    let currentView = "cards";
+    let currentFx = "dry"; // dry | warm
+    let currentRate = 1.0;
+    let selectedLineId = "ev_rain_alert";
+    let starred = new Set(JSON.parse(localStorage.getItem("mochi_audition_stars") || "[]"));
+
+    // Audio playback engine (Web Audio for warm reverb simulation on HTTP, graceful <audio> fallback)
+    let audioCtx = null;
+    let reverbNode = null;
+    let currentSource = null;
+    let currentHtmlAudio = null;
+    let playToken = 0;
+    let activeKey = null; // `${cid}:${lid}`
+    let activeChainCid = null;
+    const bufferCache = new Map();
+    const isHttp = location.protocol.startsWith("http");
+
+    function ensureAudioCtx() {
+      if (!isHttp) return null;
+      if (!audioCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return null;
+        audioCtx = new AC();
+        // Match game's cozy wooden storybook room impulse
+        const rate = audioCtx.sampleRate;
+        const len = Math.floor(rate * 0.55);
+        const imp = audioCtx.createBuffer(2, len, rate);
+        for (let ch = 0; ch < 2; ch++) {
+          const d = imp.getChannelData(ch);
+          for (let i = 0; i < len; i++) {
+            const t = i / len;
+            const env = Math.pow(1 - t, 2.7);
+            d[i] = (Math.random() * 2 - 1) * 0.65 * env;
+          }
+        }
+        reverbNode = audioCtx.createConvolver();
+        reverbNode.buffer = imp;
+        const lp = audioCtx.createBiquadFilter();
+        lp.type = "lowpass";
+        lp.frequency.value = 3400;
+        reverbNode.connect(lp);
+        lp.connect(audioCtx.destination);
+      }
+      if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
+      return audioCtx;
+    }
+
+    function stopAll() {
+      playToken++;
+      activeKey = null;
+      activeChainCid = null;
+      if (currentSource) {
+        try { currentSource.onended = null; currentSource.stop(); } catch (_) {}
+        currentSource = null;
+      }
+      if (currentHtmlAudio) {
+        try { currentHtmlAudio.pause(); currentHtmlAudio.currentTime = 0; } catch (_) {}
+        currentHtmlAudio = null;
+      }
+      refreshPlayingHighlights();
+    }
+
+    async function playClip(cid, lid) {
+      const token = ++playToken;
+      if (currentSource) { try { currentSource.onended = null; currentSource.stop(); } catch (_) {} currentSource = null; }
+      if (currentHtmlAudio) { try { currentHtmlAudio.pause(); } catch (_) {} currentHtmlAudio = null; }
+
+      activeKey = `${cid}:${lid}`;
+      refreshPlayingHighlights();
+
+      const url = `assets/audio/audition/${cid}/${lid}.mp3`;
+
+      if (currentFx === "warm" && isHttp) {
+        try {
+          const ctx = ensureAudioCtx();
+          let buf = bufferCache.get(url);
+          if (!buf) {
+            const r = await fetch(url);
+            const arr = await r.arrayBuffer();
+            buf = await ctx.decodeAudioData(arr);
+            bufferCache.set(url, buf);
+          }
+          if (token !== playToken) return false;
+
+          const src = ctx.createBufferSource();
+          src.buffer = buf;
+          src.playbackRate.value = currentRate;
+
+          const warmEQ = ctx.createBiquadFilter();
+          warmEQ.type = "lowshelf";
+          warmEQ.frequency.value = 240;
+          warmEQ.gain.value = 2.8;
+
+          const airEQ = ctx.createBiquadFilter();
+          airEQ.type = "peaking";
+          airEQ.frequency.value = 3600;
+          airEQ.Q.value = 0.9;
+          airEQ.gain.value = 1.8;
+
+          const dryG = ctx.createGain(); dryG.gain.value = 0.96;
+          const wetG = ctx.createGain(); wetG.gain.value = 0.22;
+
+          src.connect(warmEQ);
+          warmEQ.connect(airEQ);
+          airEQ.connect(dryG); dryG.connect(ctx.destination);
+          airEQ.connect(wetG); wetG.connect(reverbNode);
+
+          currentSource = src;
+          return await new Promise((resolve) => {
+            src.onended = () => {
+              if (token === playToken) {
+                activeKey = null;
+                refreshPlayingHighlights();
+              }
+              resolve(token === playToken);
+            };
+            src.start(0);
+          });
+        } catch (err) {
+          console.warn("WebAudio fallback:", err);
+        }
+      }
+
+      // Clean direct HTML5 Audio playback (works everywhere including file://)
+      return await new Promise((resolve) => {
+        const audio = new Audio(url);
+        audio.playbackRate = currentRate;
+        currentHtmlAudio = audio;
+        const done = (ok) => {
+          if (token === playToken) {
+            activeKey = null;
+            refreshPlayingHighlights();
+          }
+          resolve(ok && token === playToken);
+        };
+        audio.onended = () => done(true);
+        audio.onerror = () => {
+          alert(`音频加载失败: ${url}`);
+          done(false);
+        };
+        audio.play().catch(() => done(false));
+      });
+    }
+
+    async function playAllForCandidate(cid) {
+      if (activeChainCid === cid) {
+        stopAll();
+        return;
+      }
+      stopAll();
+      activeChainCid = cid;
+      refreshPlayingHighlights();
+      for (const line of DATA.lines) {
+        if (activeChainCid !== cid) break;
+        const finishedNaturally = await playClip(cid, line.id);
+        if (!finishedNaturally || activeChainCid !== cid) break;
+        await new Promise((r) => setTimeout(r, 320));
+      }
+      if (activeChainCid === cid) {
+        activeChainCid = null;
+        refreshPlayingHighlights();
+      }
+    }
+
+    function toggleStar(cid, ev) {
+      if (ev) ev.stopPropagation();
+      if (starred.has(cid)) starred.delete(cid);
+      else starred.add(cid);
+      localStorage.setItem("mochi_audition_stars", JSON.stringify([...starred]));
+      renderAll();
+    }
+
+    function refreshPlayingHighlights() {
+      document.querySelectorAll("[data-clip]").forEach((el) => {
+        const isPlay = el.dataset.clip === activeKey;
+        el.classList.toggle("playing", isPlay);
+        const dot = el.querySelector(".play-dot");
+        if (dot) dot.textContent = isPlay ? "🔊" : "▶";
+      });
+      document.querySelectorAll("[data-chain]").forEach((el) => {
+        const isChain = el.dataset.chain === activeChainCid;
+        el.classList.toggle("playing", isChain);
+        el.textContent = isChain ? "⏹ 停止连播" : "▶ 连播5句";
+      });
+    }
+
+    function renderStarSummary() {
+      const box = document.getElementById("starSummary");
+      const picked = DATA.candidates.filter((c) => starred.has(c.id));
+      if (!picked.length) {
+        box.innerHTML = '⭐ 还没有收藏心仪音色 —— 在卡片或对比行点击 <b>☆ 收藏</b> 标记候选';
+      } else {
+        const tags = picked.map((c) => `<b>${c.name}</b> (${c.model} / ${c.voice})`).join("、");
+        box.innerHTML = `⭐ 已收藏 (${picked.length})：${tags}`;
+      }
+    }
+
+    function renderCardsView() {
+      const container = document.getElementById("cardsView");
+      const groups = [];
+      const seen = new Map();
+      for (const c of DATA.candidates) {
+        if (!seen.has(c.group)) {
+          const g = { key: c.group, title: c.groupTitle, items: [] };
+          seen.set(c.group, g);
+          groups.push(g);
+        }
+        seen.get(c.group).items.push(c);
+      }
+
+      container.innerHTML = groups.map((g) => `
+        <section class="group-section">
+          <h2 class="group-header">
+            <span class="group-dot dot-${g.key}"></span>
+            <span>${g.title}</span>
+          </h2>
+          <div class="cards-grid">
+            ${g.items.map((c) => `
+              <article class="card ${c.group === 'baseline' ? 'baseline-card' : ''} ${starred.has(c.id) ? 'starred' : ''}">
+                <div class="card-top">
+                  <div>
+                    <h3 class="card-name">${c.name}</h3>
+                    <div class="card-meta">
+                      <span class="pill pill-${c.group}">${c.tag}</span>
+                      <span class="pill pill-model">${c.voice}</span>
+                    </div>
+                  </div>
+                  <div class="card-actions">
+                    <button class="icon-btn" data-chain="${c.id}" onclick="playAllForCandidate('${c.id}')">▶ 连播5句</button>
+                    <button class="icon-btn ${starred.has(c.id) ? 'star-active' : ''}" onclick="toggleStar('${c.id}', event)">${starred.has(c.id) ? '★ 已收藏' : '☆ 收藏'}</button>
+                  </div>
+                </div>
+                <p class="card-desc">${c.desc}</p>
+                <div class="lines-list">
+                  ${DATA.lines.map((l) => `
+                    <button class="line-btn" data-clip="${c.id}:${l.id}" onclick="activeChainCid=null; playClip('${c.id}', '${l.id}')">
+                      <span class="play-dot">▶</span>
+                      <div class="line-content">
+                        <div class="line-title">
+                          <span>${l.label}</span>
+                          <span>${l.mood}</span>
+                        </div>
+                        <div class="line-text">${l.text}</div>
+                      </div>
+                    </button>
+                  `).join("")}
+                </div>
+              </article>
+            `).join("")}
+          </div>
+        </section>
+      `).join("");
+    }
+
+    function renderCompareView() {
+      const tabs = document.getElementById("lineTabs");
+      tabs.innerHTML = DATA.lines.map((l) => `
+        <button class="line-tab ${l.id === selectedLineId ? 'active' : ''}" onclick="selectedLineId='${l.id}'; renderCompareView(); refreshPlayingHighlights();">
+          <div class="lt-label">${l.label} · ${l.mood}</div>
+          <div class="lt-text">“${l.text}”</div>
+        </button>
+      `).join("");
+
+      const table = document.getElementById("compareTable");
+      table.innerHTML = DATA.candidates.map((c) => `
+        <div class="compare-row ${starred.has(c.id) ? 'starred' : ''}" data-clip="${c.id}:${selectedLineId}" onclick="activeChainCid=null; playClip('${c.id}', '${selectedLineId}')">
+          <div class="compare-left">
+            <span class="play-dot">▶</span>
+            <div class="compare-info">
+              <strong>${c.name} <span class="pill pill-${c.group}" style="margin-left:6px;">${c.tag}</span></strong>
+              <span>${c.model} · <code>${c.voice}</code> — ${c.desc}</span>
+            </div>
+          </div>
+          <button class="icon-btn ${starred.has(c.id) ? 'star-active' : ''}" onclick="toggleStar('${c.id}', event)">${starred.has(c.id) ? '★ 已收藏' : '☆ 收藏'}</button>
+        </div>
+      `).join("");
+    }
+
+    function renderAll() {
+      document.getElementById("cardsView").classList.toggle("hidden", currentView !== "cards");
+      document.getElementById("compareView").classList.toggle("hidden", currentView !== "compare");
+      renderCardsView();
+      renderCompareView();
+      renderStarSummary();
+      refreshPlayingHighlights();
+      document.getElementById("fxStatus").textContent = !isHttp && currentFx === "warm"
+        ? "提示：通过 http://127.0.0.1:8090/audition.html 打开才可启用混响模拟"
+        : (currentFx === "warm" ? "当前音效：🏡 游戏内温暖木屋混响已开启" : "当前音效：🎙️ 纯净百炼原声");
+    }
+
+    // Bind segmented controls
+    document.querySelectorAll("#viewSeg button").forEach((b) => {
+      b.onclick = () => {
+        document.querySelectorAll("#viewSeg button").forEach((x) => x.classList.remove("active"));
+        b.classList.add("active");
+        currentView = b.dataset.view;
+        renderAll();
+      };
+    });
+    document.querySelectorAll("#fxSeg button").forEach((b) => {
+      b.onclick = () => {
+        document.querySelectorAll("#fxSeg button").forEach((x) => x.classList.remove("active"));
+        b.classList.add("active");
+        currentFx = b.dataset.fx;
+        renderAll();
+      };
+    });
+    document.querySelectorAll("#rateSeg button").forEach((b) => {
+      b.onclick = () => {
+        document.querySelectorAll("#rateSeg button").forEach((x) => x.classList.remove("active"));
+        b.classList.add("active");
+        currentRate = Number(b.dataset.rate) || 1.0;
+      };
+    });
+    document.getElementById("stopBtn").onclick = stopAll;
+    document.getElementById("copyBtn").onclick = async () => {
+      const picked = DATA.candidates.filter((c) => starred.has(c.id));
+      const msg = picked.length
+        ? `我选定了百炼配音：${picked.map((c) => `${c.name}（model=${c.model}, voice=${c.voice}）`).join(" / ")}，请用它全量替换 135 条配音！`
+        : "我还没点收藏，请先在上面点 ☆ 收藏一个喜欢的音色哦~";
+      try {
+        await navigator.clipboard.writeText(msg);
+        alert("已复制到剪贴板！直接粘贴回复给我即可：\n\n" + msg);
+      } catch (_) {
+        prompt("复制下方文字回复给我即可：", msg);
+      }
+    };
+
+    // Load live manifest if served over HTTP
+    if (isHttp) {
+      fetch("assets/audio/audition/manifest.json")
+        .then((r) => (r.ok ? r.json() : null))
+        .then((m) => { if (m && m.candidates) { DATA = m; renderAll(); } })
+        .catch(() => {});
+    }
+
+    renderAll();
+  </script>
+</body>
+</html>
