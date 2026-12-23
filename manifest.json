@@ -2,11 +2,13 @@
   "name": "Peekaboo Mochi!",
   "short_name": "Peekaboo Mochi",
   "description": "Pure English Open-Island Storybook Adventure for Kids",
+  "id": "./",
+  "scope": "./",
   "start_url": "./index.html",
-  "display": "fullscreen",
+  "display": "standalone",
   "orientation": "landscape",
   "background_color": "#FFF6E8",
-  "theme_color": "#FF9F43",
+  "theme_color": "#35B6E6",
   "icons": [
     {
       "src": "assets/icons/icon-192.png",

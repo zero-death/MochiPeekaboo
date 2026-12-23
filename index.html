@@ -4,8 +4,10 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Peekaboo Mochi" />
+  <meta name="theme-color" content="#35B6E6" />
   <title>Peekaboo Mochi! Open Island 🐾</title>
   <link rel="apple-touch-icon" sizes="180x180" href="assets/icons/icon-180.png" />
   <link rel="apple-touch-icon" sizes="167x167" href="assets/icons/icon-167.png" />
@@ -83,6 +85,23 @@
         </button>
       </div>
     </header>
+
+    <!-- ==================== START SPLASH (SYNCHRONOUS iPAD AUDIO UNLOCK + OFFLINE READY) ==================== -->
+    <div id="start-overlay" class="start-overlay">
+      <div class="start-card">
+        <img class="start-logo" src="assets/icons/icon-512.png" alt="Peekaboo Mochi" width="144" height="144" />
+        <h1 class="start-title">Peekaboo Mochi!</h1>
+        <p class="start-sub">Open Island Storybook Adventure 🐾</p>
+        <button id="btn-start-play" class="start-play-btn" type="button">
+          <span class="start-play-icon">▶</span>
+          <span>Play!</span>
+        </button>
+        <div id="offline-status-pill" class="offline-status-pill hidden">📥 正在检查离线语音包...</div>
+        <div id="safari-install-tip" class="safari-install-tip hidden">
+          💡 点 Safari 分享按钮 <strong>⎋</strong> ➔ <strong>添加到主屏幕</strong>，再从桌面图标打开即可全屏永久离线畅玩
+        </div>
+      </div>
+    </div>
 
     <!-- ==================== MODAL 1: FULL-SCREEN EXPLORER WORLD MAP ==================== -->
     <div id="map-modal" class="ow-modal hidden">

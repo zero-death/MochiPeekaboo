@@ -586,7 +586,7 @@
   }
 
   // ==================== BOOT ONBOARDING OR STORY ====================
-  function initStartingQuest() {
+  function initStartingQuest(speakNow = false) {
     if (!save.onboardingDone) {
       setQuest({
         type: "onboard_apple",
@@ -596,9 +596,11 @@
         speech: "Tap the Apple Tree!",
         voiceId: "ev_first_apple",
         voiceText: "Hi! Tap the apple tree to shake an apple!"
-      }, false);
-    } else {
+      }, speakNow);
+    } else if (speakNow) {
       startRainstormEvent();
+    } else {
+      startGentlePeekabooQuest();
     }
   }
 
@@ -2257,11 +2259,117 @@
     requestAnimationFrame(mainLoop);
   }
 
+  // ==================== START SPLASH & OFFLINE PWA SERVICE WORKER ====================
+  const startOverlay = document.getElementById("start-overlay");
+  const startPlayBtn = document.getElementById("btn-start-play");
+  const offlinePill = document.getElementById("offline-status-pill");
+  const safariInstallTip = document.getElementById("safari-install-tip");
+  let gameStarted = false;
+
+  function isStandalonePwa() {
+    return (
+      window.navigator.standalone === true ||
+      (window.matchMedia && (
+        window.matchMedia("(display-mode: standalone)").matches ||
+        window.matchMedia("(display-mode: fullscreen)").matches
+      ))
+    );
+  }
+
+  function isIosDevice() {
+    const ua = navigator.userAgent || "";
+    return /iPad|iPhone|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  }
+
+  function startGameFromSplash() {
+    if (gameStarted) return;
+    gameStarted = true;
+
+    // Synchronously unlock iPadOS AudioSession + AudioContext inside the tap gesture!
+    AUDIO.unlock();
+    AUDIO.playSfx("pop");
+
+    if (startOverlay) {
+      startOverlay.classList.add("fade-out");
+      setTimeout(() => {
+        startOverlay.classList.add("hidden");
+      }, 340);
+    }
+
+    // Launch the opening quest with voice now that audio is 100% unlocked!
+    if (!save.onboardingDone) {
+      initStartingQuest(true);
+    } else {
+      startRainstormEvent();
+    }
+  }
+
+  if (startPlayBtn) {
+    startPlayBtn.addEventListener("click", startGameFromSplash);
+  }
+
+  // Show Add-to-Home-Screen hint on iPad Safari when not yet launched from Home Screen
+  if (safariInstallTip && !AUDIO.isNativeApp() && isIosDevice() && !isStandalonePwa()) {
+    safariInstallTip.classList.remove("hidden");
+  }
+
+  function updateOfflineStatusUI(cached, total, done) {
+    if (!offlinePill || AUDIO.isNativeApp()) return;
+    offlinePill.classList.remove("hidden");
+    if (done && total > 0 && cached >= total) {
+      offlinePill.classList.add("ready");
+      offlinePill.textContent = `✅ 离线语音包已就绪 (${cached}/${total})，断网也能玩！`;
+    } else if (total > 0) {
+      offlinePill.classList.remove("ready");
+      offlinePill.textContent = `📥 正在保存离线语音包 ${cached}/${total}...`;
+    } else {
+      offlinePill.classList.remove("ready");
+      offlinePill.textContent = "📥 正在准备离线包...";
+    }
+  }
+
+  function setupOfflineServiceWorker() {
+    if (AUDIO.isNativeApp()) return;
+    const isSecure = location.protocol === "https:" || location.hostname === "127.0.0.1" || location.hostname === "localhost";
+    if (!("serviceWorker" in navigator) || !isSecure) return;
+
+    if (offlinePill) {
+      offlinePill.classList.remove("hidden");
+      offlinePill.textContent = "📥 正在检查离线语音包...";
+    }
+
+    navigator.serviceWorker.addEventListener("message", (event) => {
+      const data = event.data;
+      if (!data || data.type !== "OFFLINE_PROGRESS") return;
+      updateOfflineStatusUI(Number(data.cached) || 0, Number(data.total) || 0, Boolean(data.done));
+    });
+
+    const askWorkerStatus = (worker) => {
+      if (!worker) return;
+      try { worker.postMessage({ type: "TRIGGER_OFFLINE_SYNC" }); } catch (_) {}
+    };
+
+    navigator.serviceWorker.register("./sw.js", { scope: "./" }).then((reg) => {
+      if (reg.active) askWorkerStatus(reg.active);
+      if (reg.installing) {
+        reg.installing.addEventListener("statechange", (e) => {
+          if (e.target.state === "activated") askWorkerStatus(e.target);
+        });
+      }
+      navigator.serviceWorker.ready.then((readyReg) => {
+        askWorkerStatus(readyReg.active);
+      }).catch(() => {});
+    }).catch(() => {
+      if (offlinePill) offlinePill.classList.add("hidden");
+    });
+  }
+
   // ==================== BOOT ====================
   RENDER.preloadAllSprites();
   revealFogAround(state.mochi.x, state.mochi.y);
-  initStartingQuest();
+  initStartingQuest(false);
   refreshHud();
+  setupOfflineServiceWorker();
   AUDIO.preload(["ev_first_apple", "ev_feed_duck", "ev_rain_alert", "ev_umbrella_safe", "ev_shelter_safe", "ev_rainbow_spawn"]);
   requestAnimationFrame(mainLoop);
 })();

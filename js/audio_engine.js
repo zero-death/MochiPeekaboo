@@ -12,10 +12,12 @@
 
   const BASE_PATH = "assets/audio/en/";
   const VOICE_CACHE_VER = "cherry1";
+  const MAX_DECODED_BUFFERS = 48;
   let audioCtx = null;
   let unlocked = false;
   let bgmEnabled = true;
   let isVoiceSpeaking = false;
+  let sharedHtmlAudio = null;
 
   // Mastering & Bus Nodes
   let masterOut = null;
@@ -40,6 +42,27 @@
   const pendingBufferLoads = new Map();
   const missingIds = new Set();
   const nativeVoiceResolvers = new Map();
+
+  function setWebAudioSessionPlayback() {
+    // Safari 16.4+ / iPadOS: route Web Audio through .playback so sound works even with Silent Mode ON!
+    try {
+      if (navigator.audioSession && navigator.audioSession.type !== "playback") {
+        navigator.audioSession.type = "playback";
+      }
+    } catch (_) {}
+  }
+
+  function cacheDecodedBuffer(voiceId, buf) {
+    if (bufferCache.has(voiceId)) {
+      bufferCache.delete(voiceId);
+    }
+    bufferCache.set(voiceId, buf);
+    while (bufferCache.size > MAX_DECODED_BUFFERS) {
+      const oldestKey = bufferCache.keys().next().value;
+      if (oldestKey === undefined) break;
+      bufferCache.delete(oldestKey);
+    }
+  }
 
   function getNativeAudioBridge() {
     try {
@@ -111,6 +134,7 @@
   }
 
   function ensureContext() {
+    setWebAudioSessionPlayback();
     if (!audioCtx || audioCtx.state === "closed") {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return null;
@@ -234,9 +258,18 @@
   }
 
   function unlock() {
+    setWebAudioSessionPlayback();
     const bridge = getNativeAudioBridge();
     if (bridge) {
       try { bridge.postMessage({ action: "ensureSession" }); } catch (_) {}
+    }
+
+    if (!sharedHtmlAudio) {
+      try {
+        sharedHtmlAudio = new Audio();
+        sharedHtmlAudio.preload = "auto";
+        sharedHtmlAudio.playsInline = true;
+      } catch (_) {}
     }
 
     const ctx = ensureContext();
@@ -258,6 +291,7 @@
   }
 
   function recoverAudio() {
+    setWebAudioSessionPlayback();
     const bridge = getNativeAudioBridge();
     if (bridge) {
       try { bridge.postMessage({ action: "ensureSession" }); } catch (_) {}
@@ -516,7 +550,11 @@
   }
 
   async function loadBuffer(voiceId) {
-    if (bufferCache.has(voiceId)) return bufferCache.get(voiceId);
+    if (bufferCache.has(voiceId)) {
+      const hit = bufferCache.get(voiceId);
+      cacheDecodedBuffer(voiceId, hit); // refresh LRU recency
+      return hit;
+    }
     if (missingIds.has(voiceId)) return null;
     if (pendingBufferLoads.has(voiceId)) return pendingBufferLoads.get(voiceId);
 
@@ -532,7 +570,7 @@
         }
         const arr = await res.arrayBuffer();
         const buf = await decodeAudioDataCompat(ctx, arr.slice(0));
-        bufferCache.set(voiceId, buf);
+        cacheDecodedBuffer(voiceId, buf);
         return buf;
       } catch (_) {
         return null;
@@ -685,23 +723,27 @@
           }
         }
 
-        // 3. HTML5 AUDIO FALLBACK
+        // 3. HTML5 AUDIO FALLBACK (reuse pre-unlocked element on iPadOS if available)
         if (!missingIds.has(voiceId)) {
-          const audio = new Audio(`${BASE_PATH}${voiceId}.mp3?v=${VOICE_CACHE_VER}`);
+          const audio = sharedHtmlAudio || new Audio();
+          audio.pause();
           audio.preload = "auto";
           audio.playsInline = true;
           audio.volume = Math.min(1, volume);
+          audio.src = `${BASE_PATH}${voiceId}.mp3?v=${VOICE_CACHE_VER}`;
           currentHtmlAudio = audio;
           const cleanup = () => {
+            audio.onended = null;
+            audio.onerror = null;
             if (currentHtmlAudio === audio) currentHtmlAudio = null;
             finish();
           };
-          audio.addEventListener("ended", cleanup, { once: true });
-          audio.addEventListener("error", async () => {
+          audio.onended = cleanup;
+          audio.onerror = async () => {
             if (myToken !== voicePlayToken) return cleanup();
             await speakFallback(fallbackText, myToken, 1800);
             cleanup();
-          }, { once: true });
+          };
           const p = audio.play();
           if (p && typeof p.catch === "function") {
             p.catch(async () => {

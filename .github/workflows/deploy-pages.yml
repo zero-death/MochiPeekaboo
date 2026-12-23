@@ -1,0 +1,60 @@
+name: Deploy Peekaboo Mochi iPad Offline PWA
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - "index.html"
+      - "manifest.json"
+      - "sw.js"
+      - "css/**"
+      - "js/**"
+      - "assets/audio/en/**"
+      - "assets/icons/**"
+      - "scripts/generate_sw.py"
+      - ".github/workflows/deploy-pages.yml"
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Build & Deploy Offline PWA to GitHub Pages
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Stage clean runtime web bundle
+        run: |
+          rm -rf _site
+          mkdir -p _site/assets
+          cp index.html manifest.json sw.js _site/
+          cp -R css js _site/
+          cp -R assets/icons assets/audio _site/assets/
+          touch _site/.nojekyll
+          ls -lh _site/
+          echo "Audio MP3 count: $(find _site/assets/audio/en -name '*.mp3' | wc -l)"
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: "_site"
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
