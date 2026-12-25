@@ -40,6 +40,10 @@
       onboardingDone: false,
       outfit: { hand: null, head: null, ear: null, eyes: null, neck: null, back: null, feet: "boots" },
       fogMainland: new Array(FOG_COLS * FOG_COLS).fill(false),
+      stamps: {},
+      selectedBoat: "raft",
+      visitedIslands: { mainland: true },
+      fogByIsland: {},
       hasNew: false
     };
   }
@@ -62,6 +66,18 @@
       if (Array.isArray(p.fogMainland) && p.fogMainland.length === FOG_COLS * FOG_COLS) {
         def.fogMainland = p.fogMainland.map(Boolean);
       }
+      if (p.stamps && typeof p.stamps === "object") def.stamps = p.stamps;
+      if (typeof p.selectedBoat === "string" && p.selectedBoat) def.selectedBoat = p.selectedBoat;
+      if (p.visitedIslands && typeof p.visitedIslands === "object") {
+        def.visitedIslands = Object.assign({ mainland: true }, p.visitedIslands);
+      }
+      if (p.fogByIsland && typeof p.fogByIsland === "object") {
+        Object.keys(p.fogByIsland).forEach((id) => {
+          if (Array.isArray(p.fogByIsland[id]) && p.fogByIsland[id].length === FOG_COLS * FOG_COLS) {
+            def.fogByIsland[id] = p.fogByIsland[id].map(Boolean);
+          }
+        });
+      }
       def.hasNew = Boolean(p.hasNew);
       return def;
     } catch (_) {
@@ -78,13 +94,19 @@
   function getDistractor(id) { return DATA.distractors.find((d) => d.id === id); }
 
   // ==================== WORLD & PLAYER STATE ====================
-  const mainlandWorld = GEN.generateMainland();
+  const mainlandWorld = GEN.getOrCreateIsland("mainland");
   const state = {
+    mode: "island", // "island" | "sea"
+    currentIslandId: "mainland",
+    sea: window.MochiSeaVoyage ? window.MochiSeaVoyage.createSeaState() : null,
+    mapViewMode: "island", // "island" | "archipelago"
     world: mainlandWorld,
     weather: "sunny", // 'sunny' | 'rainy' | 'windy' | 'night'
     fogCols: FOG_COLS,
     fogGrid: save.fogMainland,
     outfit: save.outfit,
+    stamps: save.stamps,
+    save,
     currentShelter: null,
     mochi: {
       x: 1900,
@@ -133,12 +155,88 @@
   const bigMapCanvas = document.getElementById("big-map-canvas");
   const bigMapCtx = bigMapCanvas.getContext("2d");
 
+  const hudTopEl = document.querySelector(".ow-hud-top");
   const ctxBtn = document.getElementById("context-action-btn");
   const ctxIcon = document.getElementById("context-action-icon");
   const ctxLabel = document.getElementById("context-action-label");
   const questCardBtn = document.getElementById("quest-card-btn");
   const questFormulaEl = document.getElementById("quest-visual-formula");
   const questTitleEl = document.getElementById("quest-title-text");
+
+  // Toddler-friendly (age 3+) safe screen bounds for floating action bubbles:
+  // Keeps every tap button cleanly below the Top HUD and well clear of the bottom
+  // screen edge (iPad Home Indicator / Dock swipe zone & desktop taskbar).
+  function getToddlerActionSafeBounds(vw, vh) {
+    const hudRect = hudTopEl ? hudTopEl.getBoundingClientRect() : null;
+    const hudBottom = hudRect ? Math.ceil(hudRect.bottom) : 96;
+    const btnH = Math.max(58, Math.ceil(ctxBtn.offsetHeight || 62));
+    const btnHalfW = Math.max(96, Math.ceil((ctxBtn.offsetWidth || 192) / 2));
+    const bottomReserve = Math.max(128, Math.round(vh * 0.18));
+    const minBottom = Math.min(vh - 96, hudBottom + btnH + 16);
+    const maxBottom = Math.max(minBottom + 24, vh - bottomReserve);
+    const minX = Math.min(vw / 2, btnHalfW + 20);
+    const maxX = Math.max(vw / 2, vw - btnHalfW - 20);
+    return { minX, maxX, minBottom, maxBottom, btnH, btnHalfW, hudBottom };
+  }
+
+  function hideContextActionBtn() {
+    ctxBtn.classList.remove("urgent-pull", "ride-exit");
+    ctxBtn.classList.add("hidden");
+  }
+
+  function showContextActionBtn(icon, label, computePos, { urgentPull = false, rideExit = false } = {}) {
+    ctxBtn.classList.toggle("urgent-pull", urgentPull);
+    ctxBtn.classList.toggle("ride-exit", rideExit);
+    ctxIcon.textContent = icon;
+    ctxLabel.textContent = label;
+    ctxBtn.classList.remove("hidden");
+
+    const vw = state.viewW;
+    const vh = state.viewH;
+    const safe = getToddlerActionSafeBounds(vw, vh);
+    const pos = computePos(safe);
+    const sx = Math.max(safe.minX, Math.min(safe.maxX, pos.x));
+    const sy = Math.max(safe.minBottom, Math.min(safe.maxBottom, pos.y));
+    ctxBtn.style.left = `${Math.round(sx)}px`;
+    ctxBtn.style.top = `${Math.round(sy)}px`;
+  }
+
+  function getRideAnchorAndCamera(w, riding) {
+    if (!w || !riding) return null;
+    if (riding.type === "swing" && w.cloudSwing) {
+      return {
+        camX: w.cloudSwing.x,
+        camY: w.cloudSwing.y - 45,
+        btnWorldX: w.cloudSwing.x,
+        btnWorldY: w.cloudSwing.y + 34
+      };
+    }
+    if (riding.type === "carousel" && w.carousel) {
+      return {
+        camX: w.carousel.x,
+        camY: w.carousel.y - 30,
+        btnWorldX: w.carousel.x,
+        btnWorldY: w.carousel.y + 92
+      };
+    }
+    if (riding.type === "teacups" && w.teacupRide) {
+      return {
+        camX: w.teacupRide.x,
+        camY: w.teacupRide.y - 10,
+        btnWorldX: w.teacupRide.x,
+        btnWorldY: w.teacupRide.y + 82
+      };
+    }
+    if (riding.type === "ferris" && w.ferrisWheel) {
+      return {
+        camX: w.ferrisWheel.x,
+        camY: w.ferrisWheel.y - 114,
+        btnWorldX: w.ferrisWheel.x,
+        btnWorldY: w.ferrisWheel.y + 54
+      };
+    }
+    return null;
+  }
 
   const ZOOM_PRESETS = [
     { id: "wide", mult: 1.0,  icon: "🔍", title: "Wide Island View" },
@@ -251,6 +349,45 @@
     refreshHud();
   }
 
+  function awardStamp(stampId, wx, wy) {
+    if (!stampId || save.stamps[stampId]) return false;
+    const prevStampCount = Object.keys(save.stamps).filter((k) => save.stamps[k]).length;
+    const prevUnlocked = new Set(
+      (DATA.boats || [])
+        .filter((b) => save.stars >= (b.unlockStars || 0) || prevStampCount >= (b.unlockStamps || 0))
+        .map((b) => b.id)
+    );
+    save.stamps[stampId] = true;
+    const bx = wx != null ? wx : state.mochi.x;
+    const by = wy != null ? wy : state.mochi.y;
+    awardStars(5, bx, by);
+    AUDIO.playSfx("stamp_win");
+    spawnBurst(bx, by - 30, 22, ["💮", "⭐", "✨", "🎉"]);
+
+    const newStampCount = Object.keys(save.stamps).filter((k) => save.stamps[k]).length;
+    const newlyUnlockedBoat = (DATA.boats || []).find(
+      (b) => !prevUnlocked.has(b.id) && (save.stars >= (b.unlockStars || 0) || newStampCount >= (b.unlockStamps || 0))
+    );
+    if (newlyUnlockedBoat) {
+      mochiSay(`New Boat: ${newlyUnlockedBoat.icon} ${newlyUnlockedBoat.name}!`, "round_win", `Yay! You unlocked ${newlyUnlockedBoat.name}!`);
+      spawnBurst(bx, by - 50, 26, [newlyUnlockedBoat.icon, "⛵", "⭐", "🎉"]);
+    } else {
+      mochiSay("Stamp won! +5 Stars!", "round_win", "Awesome! You got a stamp!");
+    }
+
+    persistSave();
+    if (state.world && state.world.isFeatureIsland && state.activeQuest?.type === "island_explore") {
+      const isl = (DATA.islands || []).find((it) => it.id === state.world.id);
+      const burstIcon = isl?.icon || state.world.icon || "🏝️";
+      const stampCount = (isl?.stamps || []).filter((s) => save.stamps[s.id]).length;
+      const totalStamps = (isl?.stamps || []).length || 3;
+      state.activeQuest.formula = `${burstIcon} ➔ 💮 ${stampCount}/${totalStamps}`;
+      if (questFormulaEl) questFormulaEl.textContent = state.activeQuest.formula;
+    }
+    refreshHud();
+    return true;
+  }
+
   function unlockTreasure(itemId, wx, wy, autoHold = false) {
     const item = getItem(itemId);
     if (!item) return;
@@ -312,19 +449,24 @@
       return;
     }
 
+    if (state.dynamicEvent && window.MochiEventsDirector) {
+      state.questTarget = window.MochiEventsDirector.getEventQuestTarget(state);
+      return;
+    }
+
     if (q.type === "onboard_apple") {
-      const drop = w.groundDrops.find((d) => d.itemId === "apple");
+      const drop = (w.groundDrops || []).find((d) => d.itemId === "apple");
       if (drop) {
         state.questTarget = { x: drop.x, y: drop.y, icon: "🍎" };
       } else {
-        const tree = w.trees.find((t) => t.kind === "apple") || w.trees[0];
+        const tree = (w.trees || []).find((t) => t.kind === "apple") || (w.trees || [])[0];
         state.questTarget = tree ? { x: tree.x, y: tree.y, icon: "🍎" } : null;
       }
       return;
     }
 
     if (q.type === "onboard_duck") {
-      const duck = w.wanderingPals.find((n) => n.kind === "duck" && !n.following) || w.wanderingPals[0];
+      const duck = (w.wanderingPals || []).find((n) => n.kind === "duck" && !n.following) || (w.wanderingPals || [])[0];
       state.questTarget = duck ? { x: duck.x, y: duck.y, icon: "🦆" } : null;
       return;
     }
@@ -380,7 +522,7 @@
       if (m.heldItem === "apple" || m.heldItem === "milk") {
         state.questTarget = { x: w.wok.x, y: w.wok.y, icon: "🍳" };
       } else if (!hasApple) {
-        const at = w.trees.find((t) => t.kind === "apple") || w.trees[0];
+        const at = (w.trees || []).find((t) => t.kind === "apple") || (w.trees || [])[0];
         state.questTarget = at ? { x: at.x, y: at.y, icon: "🍎" } : null;
       } else if (!hasMilk && w.milkBarn) {
         state.questTarget = { x: w.milkBarn.x, y: w.milkBarn.y, icon: "🥛" };
@@ -399,8 +541,13 @@
       return;
     }
 
+    if (q.type === "island_explore" && w.isFeatureIsland && window.MochiIslandGames) {
+      state.questTarget = window.MochiIslandGames.getIslandQuestTarget(state);
+      return;
+    }
+
     if (q.type === "peekaboo_hunt") {
-      const unrevealed = w.hidingSpots.filter((h) => !h.revealed && h.contentKind === "item");
+      const unrevealed = (w.hidingSpots || []).filter((h) => !h.revealed && h.contentKind === "item");
       if (unrevealed.length > 0) {
         unrevealed.sort((a, b) => Math.hypot(a.x - m.x, a.y - m.y) - Math.hypot(b.x - m.x, b.y - m.y));
         state.questTarget = { x: unrevealed[0].x, y: unrevealed[0].y, icon: "👀" };
@@ -493,7 +640,7 @@
   }
 
   function startLostPuppyEvent() {
-    if (state.world.isMystery || !state.world.doghouse) {
+    if (state.world.isMystery || state.world.isFeatureIsland || !state.world.doghouse) {
       startRainstormEvent();
       return;
     }
@@ -562,7 +709,40 @@
     }, false);
   }
 
+  function startClassicEvent(id) {
+    switch (id) {
+      case "rainstorm": startRainstormEvent(); break;
+      case "windy_hat": startWindyHatEvent(); break;
+      case "hot_sun": startHotSunEvent(); break;
+      case "lost_puppy": startLostPuppyEvent(); break;
+      case "cook_smoothie": startCookSmoothieEvent(); break;
+      case "sleepy_night": startSleepyNightEvent(); break;
+      default: startRainstormEvent(); break;
+    }
+  }
+
+  const eventsApi = {
+    awardStars,
+    awardStamp,
+    unlockTreasure,
+    mochiSay,
+    spawnBurst,
+    triggerMochiReaction,
+    refreshHud,
+    setQuest,
+    completeCurrentSituation,
+    playSfx: AUDIO.playSfx,
+    clampTargetToWalkable,
+    save,
+    startClassicEvent
+  };
+
   function triggerNextRandomSituation() {
+    state.nextSituationTimer = 2100; // ~35s breathing room per event
+    if (window.MochiEventsDirector) {
+      window.MochiEventsDirector.triggerRandomEvent(state, eventsApi);
+      return;
+    }
     const events = [
       startRainstormEvent,
       startWindyHatEvent,
@@ -572,11 +752,13 @@
       startSleepyNightEvent
     ];
     let idx = (state.lastSituationIdx + 1) % events.length;
-    if (state.world.isMystery && events[idx] === startLostPuppyEvent) {
+    if ((state.world.isMystery || state.world.isFeatureIsland) && events[idx] === startLostPuppyEvent) {
+      idx = 0;
+    }
+    if (!state.world.wok && events[idx] === startCookSmoothieEvent) {
       idx = 0;
     }
     state.lastSituationIdx = idx;
-    state.nextSituationTimer = 2100; // ~35s breathing room per event
     events[idx]();
   }
 
@@ -611,7 +793,10 @@
     document.getElementById("hud-dex-count").textContent = `${unlockedCount}/${DATA.items.length}`;
 
     document.getElementById("hud-new-dot").classList.toggle("hidden", !save.hasNew);
-    document.getElementById("btn-sail-home-hud").classList.toggle("hidden", !state.world.isMystery);
+    document.getElementById("btn-sail-home-hud").classList.toggle(
+      "hidden",
+      !(state.mode === "sea" || state.world.isMystery || state.world.isFeatureIsland)
+    );
 
     const paradeEl = document.getElementById("hud-parade-icons");
     paradeEl.textContent = state.followers.length === 0
@@ -723,21 +908,51 @@
     if (w.milkBarn) {
       check("milk_barn", w.milkBarn, w.milkBarn.x, w.milkBarn.y, radius + 35, "🥛", "Fresh Milk!");
     }
-    for (const gd of w.groundDrops) {
+    if (w.duckPond) {
+      const dp = w.duckPond;
+      const dxN = (wx - dp.x) / (dp.rx + radius * 0.55);
+      const dyN = (wy - dp.y) / (dp.ry + radius * 0.55);
+      if (dxN * dxN + dyN * dyN <= 1) {
+        candidates.push({
+          type: "duck_pond",
+          obj: dp,
+          x: dp.x,
+          y: dp.y,
+          d: Math.hypot(wx - dp.x, wy - dp.y) * 0.45,
+          icon: state.mochi.inDuckPond ? "💦" : "🦆",
+          label: state.mochi.inDuckPond ? "Splash!" : "Duck Pond!"
+        });
+      }
+    }
+    if (w.treehouse) {
+      check("treehouse", w.treehouse, w.treehouse.x, w.treehouse.y - 30, radius + 42, "🌳", "Treehouse!");
+    }
+    if (w.lighthouse) {
+      check("lighthouse", w.lighthouse, w.lighthouse.x, w.lighthouse.y - 24, radius + 42, "🗼", "Light Beam!");
+    }
+    if (w.doghouse && !(w.lostPuppy && w.lostPuppy.followingToHome)) {
+      check("doghouse", w.doghouse, w.doghouse.x, w.doghouse.y, radius + 16, "🐶", "Knock!");
+    }
+    for (const s of w.shelters || []) {
+      if (s.style === "igloo") {
+        check("igloo", s, s.x, s.y, radius + 18, "🧊", "Cozy Igloo!");
+      }
+    }
+    for (const gd of w.groundDrops || []) {
       const it = getItem(gd.itemId);
       check("drop", gd, gd.x, gd.y, radius, it?.emoji || "✨", `Pick ${it?.word || ""}!`);
     }
-    for (const npc of w.wanderingPals) {
+    for (const npc of w.wanderingPals || []) {
       if (!npc.following) {
         const want = getItem(npc.cravingId);
         const canFeed = state.mochi.heldItem === npc.cravingId;
         check("npc", npc, npc.x, npc.y, radius + 15, canFeed ? "🎁" : npc.kind === "duck" ? "🦆" : "🐶", canFeed ? `Give ${want.word}!` : `${want.word}?`);
       }
     }
-    for (const h of w.hidingSpots) {
+    for (const h of w.hidingSpots || []) {
       if (!h.revealed) check("hide", h, h.x, h.y, radius + 10, "👀", "Peekaboo!");
     }
-    for (const t of w.trees) {
+    for (const t of w.trees || []) {
       if (t.fruitsLeft > 0) check("tree", t, t.x, t.y, radius + 20, "🤚", "Shake!");
     }
     if (w.wok) {
@@ -750,13 +965,13 @@
       check("bed", w.cottage.bed, w.cottage.bed.x, w.cottage.bed.y, radius, "🛏️", "Sleep!");
       check("wardrobe", w.cottage.wardrobe, w.cottage.wardrobe.x, w.cottage.wardrobe.y, radius, "👗", "Dress Up!");
     }
-    for (const ch of w.chests) {
+    for (const ch of w.chests || []) {
       if (!ch.opened) check("chest", ch, ch.x, ch.y, radius, "🍰", "Take!");
     }
-    for (const rp of w.ruinPlates) {
+    for (const rp of w.ruinPlates || []) {
       if (!rp.opened && rp.activated) check("ruin_chest", rp, rp.chestX, rp.chestY, radius + 10, "🎁", "Treasure!");
     }
-    for (const sm of w.sandMounds) {
+    for (const sm of w.sandMounds || []) {
       if (!sm.dug) check("sand", sm, sm.x, sm.y, radius, "⛏️", "Dig!");
     }
     if (w.car && !w.car.occupied) {
@@ -767,12 +982,33 @@
     }
     if (w.piers?.sail) {
       const isHome = w.piers.sail.isReturnDock;
-      check("sail_pier", w.piers.sail, w.piers.sail.x, w.piers.sail.y + w.piers.sail.h * 0.25, radius + 62, "⛵", isHome ? "Sail Home!" : "Mystery Island!");
+      check("sail_pier", w.piers.sail, w.piers.sail.x, w.piers.sail.y + w.piers.sail.h * 0.25, radius + 62, "⛵", isHome ? "Set Sail!" : "Sail!");
+    }
+    if (w.isFeatureIsland && window.MochiIslandGames) {
+      const igCands = window.MochiIslandGames.findIslandGameInteractive(state, wx, wy, radius) || [];
+      for (const c of igCands) candidates.push(c);
+    }
+    if (window.MochiEventsDirector) {
+      const evCands = window.MochiEventsDirector.findEventInteractive(state, wx, wy, radius) || [];
+      for (const c of evCands) candidates.push(c);
     }
 
     candidates.sort((a, b) => a.d - b.d);
     return candidates[0] || null;
   }
+
+  const islandGameApi = {
+    awardStars,
+    awardStamp,
+    unlockTreasure,
+    mochiSay,
+    spawnBurst,
+    triggerMochiReaction,
+    refreshHud,
+    playSfx: AUDIO.playSfx,
+    clampTargetToWalkable,
+    save
+  };
 
   // ==================== EXECUTE INTERACTIONS ====================
   function executeInteraction(act) {
@@ -780,6 +1016,19 @@
     const w = state.world;
     const m = state.mochi;
     AUDIO.unlock();
+
+    if (act.type && act.type.startsWith("ig_") && window.MochiIslandGames) {
+      if (window.MochiIslandGames.executeIslandGameInteraction(state, act, islandGameApi)) {
+        updateQuestTargetCoords();
+        return;
+      }
+    }
+    if (act.type && act.type.startsWith("ev_") && window.MochiEventsDirector) {
+      if (window.MochiEventsDirector.executeEventInteraction(state, act, eventsApi)) {
+        updateQuestTargetCoords();
+        return;
+      }
+    }
 
     switch (act.type) {
       case "umbrella_stand": {
@@ -801,6 +1050,7 @@
       }
 
       case "rainbow": {
+        if (!w.rainbow) break;
         w.rainbow.opened = true;
         AUDIO.playSfx("win");
         const it = getItem(w.rainbow.rewardId);
@@ -827,6 +1077,7 @@
       }
 
       case "lost_puppy": {
+        if (!w.lostPuppy) break;
         w.lostPuppy.followingToHome = true;
         AUDIO.playSfx("bark");
         spawnBurst(act.x, act.y - 20, 12, ["🐶", "❤️"]);
@@ -856,6 +1107,94 @@
         spawnBurst(act.x, act.y - 30, 12, ["🥛", "✨"]);
         mochiSay("Fresh Milk!", "word_milk", "Milk!");
         updateQuestTargetCoords();
+        break;
+      }
+
+      case "duck_pond": {
+        const dp = act.obj || w.duckPond;
+        if (!dp) break;
+        if (w.car && w.car.occupied) {
+          w.car.occupied = false;
+          w.car.x = dp.x - dp.rx - 45;
+          w.car.y = dp.y;
+        }
+        m.x = dp.x;
+        m.y = dp.y + 4;
+        m.tx = m.x;
+        m.ty = m.y;
+        m.inDuckPond = true;
+        dp.frogHop = 32;
+        AUDIO.playSfx("splash");
+        AUDIO.playSfx("quack");
+        triggerMochiReaction("giggle", 105);
+        spawnBurst(dp.x, dp.y - 12, 18, ["🦆", "🐸", "💦", "✨"]);
+        mochiSay("🦆 Splish splash! Quack quack!", "ow_duck_pond", "Splish splash! Swimming in the duck pond! Quack quack!");
+        if ((dp.rewardCd || 0) <= 0) {
+          dp.rewardCd = 380;
+          awardStars(2, dp.x, dp.y - 20);
+        }
+        break;
+      }
+
+      case "treehouse": {
+        const th = act.obj || w.treehouse;
+        if (!th) break;
+        th.shake = 28;
+        th.peekTimer = 160;
+        AUDIO.playSfx("open_door");
+        AUDIO.playSfx("tweet");
+        triggerMochiReaction("star_love", 95);
+        spawnBurst(th.x, th.y - 105, 18, ["🦉", "🐿️", "🍃", "⭐", "✨"]);
+        mochiSay("🌳 Peekaboo from the treehouse!", "ow_treehouse", "Peekaboo from the treehouse! I can see the whole island!");
+        if ((th.rewardCd || 0) <= 0) {
+          th.rewardCd = 360;
+          awardStars(2, th.x, th.y - 95);
+        }
+        break;
+      }
+
+      case "lighthouse": {
+        const lh = act.obj || w.lighthouse;
+        if (!lh) break;
+        lh.beamMode = ((lh.beamMode || 0) + 1) % 3;
+        AUDIO.playSfx("foghorn");
+        triggerMochiReaction("star_love", 95);
+        const beamLabel = lh.beamMode === 2 ? "🌈 Rainbow Lighthouse!" : (lh.beamMode === 1 ? "🗼 Bright Lighthouse!" : "🗼 Lighthouse Resting!");
+        spawnBurst(lh.x, lh.y - 120, 18, lh.beamMode === 2 ? ["🌈", "✨", "🗼", "⭐"] : ["✨", "🗼", "⛵", "⭐"]);
+        mochiSay(beamLabel, "ow_lighthouse", "Whoa! Bright lighthouse beam! Hello, little boats!");
+        if ((lh.rewardCd || 0) <= 0 && lh.beamMode > 0) {
+          lh.rewardCd = 340;
+          awardStars(2, lh.x, lh.y - 110);
+        }
+        break;
+      }
+
+      case "doghouse": {
+        const dh = act.obj || w.doghouse;
+        if (!dh) break;
+        dh.pupPopTimer = 115;
+        AUDIO.playSfx("bark");
+        triggerMochiReaction("giggle", 85);
+        spawnBurst(dh.x, dh.y - 20, 14, ["🐶", "🦴", "❤️", "✨"]);
+        mochiSay("🐶 Knock knock! Hi puppy!", "ow_doghouse_knock", "Knock knock! Hi, puppy! Woof woof!");
+        if ((dh.rewardCd || 0) <= 0) {
+          dh.rewardCd = 320;
+          awardStars(1, dh.x, dh.y - 16);
+        }
+        break;
+      }
+
+      case "igloo": {
+        const ig = act.obj;
+        if (!ig) break;
+        AUDIO.playSfx("sparkle");
+        triggerMochiReaction("giggle", 90);
+        spawnBurst(ig.x, ig.y - 22, 16, ["☕", "❄️", "💛", "✨"]);
+        mochiSay("🧊 Warm & cozy inside the igloo!", "ow_igloo_cozy", "Brrr! So warm and cozy inside the igloo!");
+        if ((ig._rewardCd || 0) <= 0) {
+          ig._rewardCd = 340;
+          awardStars(1, ig.x, ig.y - 20);
+        }
         break;
       }
 
@@ -1057,6 +1396,7 @@
       }
 
       case "car": {
+        if (!w.car) break;
         w.car.occupied = true;
         m.x = w.car.x; m.y = w.car.y;
         save.unlocked.car = true;
@@ -1072,10 +1412,11 @@
         break;
       }
 
-      case "sail_pier": {
+      case "sail_pier":
+      case "sail_away":
+      case "sail_home": {
         cancelFishing();
-        if (w.isMystery) sailBackToMainland();
-        else sailToNewMysteryIsland();
+        enterSeaMode();
         break;
       }
     }
@@ -1461,37 +1802,177 @@
     mochiSay(item.reactText, `react_${item.id}`, item.reactText);
   }
 
-  // ==================== SAILING ====================
-  function sailToNewMysteryIsland() {
+  // ==================== SAILING & SEA VOYAGE (V4) ====================
+  function isSeaDynamicEventActive() {
+    const t = state.dynamicEvent && state.dynamicEvent.type;
+    return t === "dolphin_rings" || t === "whale_fountain" || t === "bubble_whirlpool";
+  }
+
+  function updateSeaVoyageQuestCard(speakNow = false) {
+    if (isSeaDynamicEventActive()) return;
+    const targetId = state.sea && state.sea.navTargetId;
+    const isl = (DATA.islands || []).find((i) => i.id === targetId);
+    if (isl) {
+      setQuest({
+        type: "sea_voyage",
+        formula: `⛵ ➔ ${isl.icon}`,
+        title: `Sail to ${isl.shortTitle}!`,
+        speech: `Sail to ${isl.shortTitle}!`,
+        voiceId: "ow_sail_away",
+        voiceText: `Sail to ${isl.shortTitle}!`
+      }, speakNow);
+    } else {
+      setQuest({
+        type: "sea_voyage",
+        formula: "⛵ ➔ 🏝️",
+        title: "Explore the Open Sea!",
+        speech: "Let's sail the open sea!",
+        voiceId: "ow_sail_away",
+        voiceText: "Let's sail the open sea!"
+      }, speakNow);
+    }
+  }
+
+  function enterSeaMode() {
     cancelFishing();
+    if (window.MochiEventsDirector) window.MochiEventsDirector.clearEvent(state);
+    if (state.weather !== "sunny") {
+      state.weather = "sunny";
+    }
+    if (state.world) {
+      state.world.flyingHat = null;
+      if (state.world.car && state.world.car.occupied) {
+        state.world.car.occupied = false;
+      }
+    }
+    state.pendingInteraction = null;
+    state.nearestAction = null;
+    state.currentShelter = null;
+    state.mochi.inHotSpring = false;
+    state.mochi.inDuckPond = false;
+    state.mochi.inStrawberryRiver = false;
+    state.mochi.riding = null;
+    if (window.MochiSeaVoyage) {
+      if (!state.sea) state.sea = window.MochiSeaVoyage.createSeaState();
+      window.MochiSeaVoyage.enterSeaFromIsland(state, state.currentIslandId);
+      state.mode = "sea";
+      if (state.sea && state.sea.boat) {
+        state.cam.x = state.sea.boat.x;
+        state.cam.y = state.sea.boat.y;
+      }
+    }
+    updateSeaVoyageQuestCard(false);
     AUDIO.playSfx("sail");
-    const newIsland = GEN.generateMysteryIsland();
-    if (state.world.car) state.world.car.occupied = false;
-    state.world = newIsland;
-    state.fogGrid = new Array(FOG_COLS * FOG_COLS).fill(false);
-    state.mochi.x = 1320; state.mochi.y = 1720;
-    state.mochi.tx = 1320; state.mochi.ty = 1600;
-    state.cam.x = 1320; state.cam.y = 1680;
-    state.followers.forEach((f, i) => { f.x = 1320 + (i - 1) * 40; f.y = 1770; });
-    revealFogAround(state.mochi.x, state.mochi.y);
-    spawnBurst(state.mochi.x, state.mochi.y - 30, 22, [newIsland.theme.icon, "⛵", "✨"]);
-    startGentlePeekabooQuest();
-    mochiSay(`${newIsland.theme.icon} ${newIsland.title}!`, "ow_sail_away", "Let's sail! Mystery Island!");
+    mochiSay("⛵ Let's sail the open sea!", "ow_sail_away", "Let's sail the open sea!");
+    const sailHomeBtn = document.getElementById("btn-sail-home-hud");
+    if (sailHomeBtn) sailHomeBtn.classList.remove("hidden");
     refreshHud();
   }
 
-  function sailBackToMainland() {
+  function landOnIsland(islandId) {
     cancelFishing();
+    if (window.MochiEventsDirector) window.MochiEventsDirector.clearEvent(state);
+    const targetWorld = GEN.getOrCreateIsland(islandId || "mainland");
+    if (state.world && state.world.car && state.world.car.occupied) {
+      state.world.car.occupied = false;
+    }
+    state.mode = "island";
+    state.currentIslandId = targetWorld.id;
+    state.world = targetWorld;
+    state.pendingInteraction = null;
+    state.nearestAction = null;
+    state.currentShelter = null;
+    state.mochi.inHotSpring = false;
+    state.mochi.inDuckPond = false;
+    state.mochi.inStrawberryRiver = false;
+    state.mochi.riding = null;
+
+    if (targetWorld.id === "mainland") {
+      state.fogGrid = save.fogMainland;
+    } else if (targetWorld.isMystery) {
+      state.fogGrid = new Array(FOG_COLS * FOG_COLS).fill(false);
+    } else {
+      if (!save.fogByIsland[targetWorld.id]) {
+        save.fogByIsland[targetWorld.id] = new Array(FOG_COLS * FOG_COLS).fill(false);
+      }
+      state.fogGrid = save.fogByIsland[targetWorld.id];
+    }
+
+    let rawX = targetWorld.cx;
+    let rawY = targetWorld.cy + 160;
+    if (targetWorld.piers && targetWorld.piers.sail) {
+      rawX = targetWorld.piers.sail.x;
+      rawY = targetWorld.piers.sail.y - 260;
+    }
+    const safePos = clampTargetToWalkable(rawX, rawY);
+    state.mochi.x = safePos.x;
+    state.mochi.y = safePos.y;
+    state.mochi.tx = safePos.x;
+    state.mochi.ty = safePos.y;
+    state.mochi.vx = 0;
+    state.mochi.vy = 0;
+    state.mochi.moving = false;
+    state.cam.x = safePos.x;
+    state.cam.y = safePos.y;
+    state.followers.forEach((f, i) => {
+      f.x = safePos.x + (i - 1) * 40;
+      f.y = safePos.y + 42;
+    });
+
+    save.visitedIslands[targetWorld.id] = true;
+    persistSave();
+    revealFogAround(state.mochi.x, state.mochi.y);
     AUDIO.playSfx("sail");
-    state.world = mainlandWorld;
-    state.fogGrid = save.fogMainland;
-    state.mochi.x = 2080; state.mochi.y = 2460;
-    state.mochi.tx = 2080; state.mochi.ty = 2360;
-    state.cam.x = 2080; state.cam.y = 2420;
-    state.followers.forEach((f) => { f.x = 2080; f.y = 2500; });
-    startGentlePeekabooQuest();
-    mochiSay("Home sweet home!", "ow_sail_home", "Going home!");
+
+    const isl = (DATA.islands || []).find((it) => it.id === targetWorld.id);
+    const burstIcon = isl?.icon || targetWorld.icon || targetWorld.theme?.icon || "🏝️";
+    spawnBurst(state.mochi.x, state.mochi.y - 30, 22, [burstIcon, "⛵", "✨"]);
+
+    if (isl) {
+      mochiSay(isl.introText || targetWorld.title, isl.voiceId, isl.introText || targetWorld.title);
+    } else {
+      mochiSay(`${burstIcon} ${targetWorld.title}!`, "ow_sail_away", targetWorld.title);
+    }
+
+    if (targetWorld.isFeatureIsland) {
+      const stampCount = (isl?.stamps || []).filter((s) => save.stamps[s.id]).length;
+      const totalStamps = (isl?.stamps || []).length || 3;
+      setQuest({
+        type: "island_explore",
+        urgency: "",
+        formula: `${burstIcon} ➔ 💮 ${stampCount}/${totalStamps}`,
+        title: `Explore ${isl?.shortTitle || targetWorld.title}!`,
+        speech: isl?.introText || targetWorld.title,
+        voiceId: isl?.voiceId || "ow_lets_explore",
+        voiceText: isl?.introText || targetWorld.title
+      }, false);
+    } else if (targetWorld.id === "mainland" && state.activeQuest?.type === "island_explore") {
+      startGentlePeekabooQuest();
+    } else if (targetWorld.isMystery) {
+      startGentlePeekabooQuest();
+    }
+
+    const biomeChip = document.getElementById("hud-biome-chip");
+    if (biomeChip) {
+      if (targetWorld.id === "mainland") {
+        const bId = GEN.getBiomeAt(targetWorld, state.mochi.x, state.mochi.y);
+        state.currentBiomeId = bId;
+        const b = DATA.biomes.find((bm) => bm.id === bId);
+        if (b) biomeChip.textContent = `${b.icon} ${b.title}`;
+      } else {
+        biomeChip.textContent = `${burstIcon} ${isl?.shortTitle || targetWorld.title}`;
+      }
+    }
+
     refreshHud();
+  }
+
+  function sailToNewMysteryIsland() {
+    enterSeaMode();
+  }
+
+  function sailBackToMainland() {
+    landOnIsland("mainland");
   }
 
   // ==================== ZERO-JOYSTICK POINTER & KEYBOARD CONTROLS ====================
@@ -1522,6 +2003,12 @@
     pointerActive = true;
     const wp = screenToWorld(e.clientX, e.clientY);
 
+    if (state.mode === "sea" && window.MochiSeaVoyage) {
+      window.MochiSeaVoyage.setSeaTarget(state, wp.x, wp.y);
+      state.tapRing = { x: wp.x, y: wp.y, life: 1 };
+      return;
+    }
+
     // Handle taps during active fishing: tap bobber/pier to pull or recast; tap elsewhere to walk away
     if (state.fishing) {
       const f = state.fishing;
@@ -1543,10 +2030,36 @@
       cancelFishing();
     }
 
+    // Handle taps while Mochi is riding a Funfair attraction!
+    if (state.mochi.riding && window.MochiIslandGames) {
+      const ridingType = state.mochi.riding.type;
+      if (ridingType === "slide") {
+        // Let the quick 2.5s slide animation glide to its joyful finish
+        pointerActive = false;
+        return;
+      }
+      const rideActMap = {
+        carousel: "ig_carousel",
+        ferris: "ig_ferris",
+        teacups: "ig_teacups",
+        swing: "ig_swing"
+      };
+      const tapHit = findInteractiveAt(wp.x, wp.y, 115);
+      if (tapHit && tapHit.type === rideActMap[ridingType]) {
+        pointerActive = false;
+        window.MochiIslandGames.boostActiveRide(state, islandGameApi);
+        return;
+      }
+      // Tapped outside the current ride -> hop off cleanly and walk right over!
+      window.MochiIslandGames.dismountRide(state, islandGameApi, true);
+    }
+
     const hit = findInteractiveAt(wp.x, wp.y, 90);
     if (hit) {
       state.pendingInteraction = hit;
-      const clamped = clampTargetToWalkable(hit.x, hit.y + 30);
+      const walkX = hit.boardX != null ? hit.boardX : hit.x;
+      const walkY = hit.boardY != null ? hit.boardY : hit.y + 30;
+      const clamped = clampTargetToWalkable(walkX, walkY);
       state.mochi.tx = clamped.x;
       state.mochi.ty = clamped.y;
       state.tapRing = { x: hit.x, y: hit.y, life: 1 };
@@ -1562,10 +2075,28 @@
       }
       if (state.mochi.heldItem) {
         pointerActive = false;
-        const it = getItem(state.mochi.heldItem);
+        const heldId = state.mochi.heldItem;
+        const it = getItem(heldId);
+        if (!it) {
+          if (heldId === "cotton_candy" || heldId === "popcorn") {
+            state.mochi.heldItem = null;
+            AUDIO.playSfx(heldId === "cotton_candy" ? "sparkle" : "crunch");
+            triggerMochiReaction(heldId === "cotton_candy" ? "cake_cream" : "yummy_crunch", 120);
+            spawnBurst(state.mochi.x, state.mochi.y - 26, 16, heldId === "cotton_candy" ? ["🍥", "💖", "✨"] : ["🍿", "⭐", "✨"]);
+            mochiSay(heldId === "cotton_candy" ? "🍥 Yum! Cotton candy!" : "🍿 Crunchy popcorn!", "ig_cotton_candy", "Mmmm! Fluffy pink cotton candy! So sweet!");
+            refreshHud();
+            return;
+          }
+          const disp = window.MochiIslandGames?.getItemDisplay?.(heldId) || DATA.islandTreasures?.[heldId];
+          if (disp) {
+            mochiSay(`${disp.emoji || "✨"} ${disp.word || heldId}!`, null);
+            spawnBurst(state.mochi.x, state.mochi.y - 26, 8, [disp.emoji || "✨", "✨"]);
+          }
+          return;
+        }
         state.mochi.heldItem = null;
         refreshHud();
-        if (it) eatOrUseFood(it);
+        eatOrUseFood(it);
         return;
       }
     }
@@ -1579,6 +2110,12 @@
 
   window.addEventListener("pointermove", (e) => {
     const wp = screenToWorld(e.clientX, e.clientY);
+    if (state.mode === "sea" && window.MochiSeaVoyage) {
+      if (pointerActive) {
+        window.MochiSeaVoyage.setSeaTarget(state, wp.x, wp.y);
+      }
+      return;
+    }
     const dx = wp.x - state.mochi.x;
     const dy = wp.y - state.mochi.y;
     const d = Math.hypot(dx, dy) || 1;
@@ -1586,6 +2123,7 @@
     state.mochi.lookY = (dy / d) * 1.8;
 
     if (!pointerActive) return;
+    if (state.mochi.riding) return;
     const dest = clampTargetToWalkable(wp.x, wp.y);
     state.mochi.tx = dest.x;
     state.mochi.ty = dest.y;
@@ -1604,6 +2142,14 @@
 
   ctxBtn.addEventListener("click", (e) => {
     e.stopPropagation();
+    if (state.nearestAction?.type === "sea_land") {
+      landOnIsland(state.nearestAction.islandId);
+      return;
+    }
+    if (state.mochi.riding && state.mochi.riding.type !== "slide" && window.MochiIslandGames) {
+      window.MochiIslandGames.dismountRide(state, islandGameApi, true);
+      return;
+    }
     if (state.fishing) {
       if (state.fishing.phase === "biting") {
         pullFishingLine(false, false);
@@ -1615,10 +2161,11 @@
 
   // ==================== TOP HUD & DOCK BINDINGS ====================
   // Tapping Weather Buttons triggers the full playable Situational Story Event!
-  document.querySelectorAll(".weather-btn").forEach((btn) => {
+  document.querySelectorAll(".weather-btn[data-weather]").forEach((btn) => {
     btn.addEventListener("click", () => {
       AUDIO.unlock();
       const mode = btn.dataset.weather;
+      if (!mode) return;
       if (mode === "rainy") startRainstormEvent();
       else if (mode === "windy") startWindyHatEvent();
       else if (mode === "night") startSleepyNightEvent();
@@ -1635,6 +2182,15 @@
       refreshHud();
     });
   });
+
+  // Tapping the surprise dice button triggers a random dynamic event!
+  const randomEvBtn = document.getElementById("btn-random-event");
+  if (randomEvBtn) {
+    randomEvBtn.addEventListener("click", () => {
+      AUDIO.unlock();
+      triggerNextRandomSituation();
+    });
+  }
 
   // Tapping the Top Story Mission Card speaks the English hint & pulses guide!
   questCardBtn.addEventListener("click", () => {
@@ -1670,7 +2226,7 @@
   function summonOrToggleCar() {
     AUDIO.unlock();
     cancelFishing();
-    if (state.world.isMystery) {
+    if (state.mode === "sea" || state.world.isMystery || state.world.isFeatureIsland) {
       mochiSay("Sail home for Red Car!", "ow_sail_home", "Going home!");
       return;
     }
@@ -1694,21 +2250,149 @@
 
   // Full-Screen Explorer Map
   const mapModal = document.getElementById("map-modal");
+  function getTotalStampsCount() {
+    return Object.keys(save.stamps || {}).filter((k) => save.stamps[k]).length;
+  }
+
+  function getTotalAvailableStamps() {
+    let total = 0;
+    (DATA.islands || []).forEach((isl) => {
+      if (Array.isArray(isl.stamps)) total += isl.stamps.length;
+    });
+    return total || 15;
+  }
+
+  function renderMapModalUI() {
+    const isArch = state.mapViewMode === "archipelago";
+    document.querySelectorAll(".map-view-btn").forEach((b) => {
+      b.classList.toggle("active", b.dataset.mapview === (isArch ? "archipelago" : "island"));
+    });
+
+    const stampsPill = document.getElementById("map-stamps-pill");
+    if (stampsPill) stampsPill.textContent = `💮 ${getTotalStampsCount()}/${getTotalAvailableStamps()}`;
+
+    const titleEl = document.getElementById("map-modal-title");
+    const exploredEl = document.getElementById("map-explored-pill");
+    if (isArch) {
+      if (titleEl) titleEl.textContent = "Archipelago Sea Chart";
+      if (exploredEl) exploredEl.textContent = `${(DATA.islands || []).length} Islands`;
+    } else {
+      if (titleEl) titleEl.textContent = state.world.title;
+      if (exploredEl) exploredEl.textContent = `${getExploredPercent()}% Explored`;
+    }
+
+    const islandBar = document.getElementById("map-island-bar");
+    const archBar = document.getElementById("map-archipelago-bar");
+
+    if (isArch) {
+      if (islandBar) islandBar.classList.add("hidden");
+      if (archBar) {
+        archBar.classList.remove("hidden");
+        archBar.innerHTML = "";
+        (DATA.islands || []).forEach((isl) => {
+          const isMain = isl.id === "mainland";
+          const total = Array.isArray(isl.stamps) ? isl.stamps.length : 0;
+          const done = total > 0 ? isl.stamps.filter((s) => save.stamps[s.id]).length : 0;
+          const chip = document.createElement("div");
+          chip.className = "arch-island-chip";
+          chip.innerHTML = `
+            <div class="arch-chip-top">
+              <span>${isl.icon}</span>
+              <span>${isl.shortTitle}${!isMain && total > 0 ? ` <small>💮${done}/${total}</small>` : ""}</span>
+            </div>
+            <div class="arch-chip-actions">
+              <button class="arch-btn-nav" type="button">🧭 Sail</button>
+              <button class="arch-btn-fast" type="button">✨ Fast Sail</button>
+            </div>
+          `;
+          chip.querySelector(".arch-btn-nav").addEventListener("click", () => {
+            AUDIO.unlock();
+            if (window.MochiSeaVoyage) {
+              if (state.mode !== "sea") enterSeaMode();
+              window.MochiSeaVoyage.setNavTarget(state, isl.id);
+              const dock = window.MochiSeaVoyage.getIslandDockPoint(isl);
+              if (dock) window.MochiSeaVoyage.setSeaTarget(state, dock.x, dock.y);
+            }
+            updateSeaVoyageQuestCard(false);
+            mapModal.classList.add("hidden");
+            AUDIO.playSfx("sail");
+            mochiSay(`🧭 Sailing to ${isl.shortTitle}!`, "ow_sail_away", isl.shortTitle);
+          });
+          chip.querySelector(".arch-btn-fast").addEventListener("click", () => {
+            AUDIO.unlock();
+            mapModal.classList.add("hidden");
+            landOnIsland(isl.id);
+          });
+          archBar.appendChild(chip);
+        });
+      }
+    } else {
+      if (archBar) archBar.classList.add("hidden");
+      if (islandBar) {
+        islandBar.classList.remove("hidden");
+        const onMainland = state.mode !== "sea" && !state.world.isFeatureIsland && !state.world.isMystery;
+        ["btn-travel-orchard", "btn-travel-forest", "btn-travel-snow", "btn-travel-music", "btn-travel-beach"].forEach((id) => {
+          const el = document.getElementById(id);
+          if (el) el.classList.toggle("hidden", !onMainland);
+        });
+        const pierBtn = document.getElementById("btn-travel-pier");
+        if (pierBtn) pierBtn.textContent = onMainland ? "⛵ Mystery Boat" : "⛵ Set Sail!";
+      }
+    }
+
+    RENDER.renderMapCanvas(bigMapCtx, bigMapCanvas.width, bigMapCanvas.height, state, true);
+  }
+
   document.getElementById("btn-open-map").addEventListener("click", () => {
     AUDIO.unlock();
     AUDIO.playSfx("pop");
-    document.getElementById("map-modal-title").textContent = state.world.title;
-    document.getElementById("map-explored-pill").textContent = `${getExploredPercent()}% Explored`;
+    state.mapViewMode = state.mode === "sea" ? "archipelago" : "island";
     mapModal.classList.remove("hidden");
-    RENDER.renderMapCanvas(bigMapCtx, bigMapCanvas.width, bigMapCanvas.height, state, true);
+    renderMapModalUI();
   });
   document.getElementById("btn-close-map").addEventListener("click", () => mapModal.classList.add("hidden"));
+
+  document.querySelectorAll(".map-view-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      AUDIO.unlock();
+      AUDIO.playSfx("pop");
+      state.mapViewMode = btn.dataset.mapview || "island";
+      renderMapModalUI();
+    });
+  });
 
   bigMapCanvas.addEventListener("click", (e) => {
     cancelFishing();
     const r = bigMapCanvas.getBoundingClientRect();
     const nx = (e.clientX - r.left) / r.width;
     const ny = (e.clientY - r.top) / r.height;
+
+    if ((state.mapViewMode === "archipelago" || state.mode === "sea") && window.MochiSeaVoyage) {
+      const seaW = window.MochiSeaVoyage.SEA_WIDTH || 4200;
+      const seaH = window.MochiSeaVoyage.SEA_HEIGHT || 3400;
+      const scale = Math.min(bigMapCanvas.width / seaW, bigMapCanvas.height / seaH);
+      const ox = (bigMapCanvas.width - seaW * scale) / 2;
+      const oy = (bigMapCanvas.height - seaH * scale) / 2;
+      const sx = (nx * bigMapCanvas.width - ox) / scale;
+      const sy = (ny * bigMapCanvas.height - oy) / scale;
+      const targetIsl = (DATA.islands || []).find((isl) => Math.hypot(sx - isl.seaX, sy - isl.seaY) < isl.seaR + 120);
+      if (targetIsl) {
+        if (state.mode !== "sea") enterSeaMode();
+        window.MochiSeaVoyage.setNavTarget(state, targetIsl.id);
+        const dock = window.MochiSeaVoyage.getIslandDockPoint(targetIsl);
+        window.MochiSeaVoyage.setSeaTarget(state, dock ? dock.x : sx, dock ? dock.y : sy);
+        updateSeaVoyageQuestCard(false);
+        mapModal.classList.add("hidden");
+        AUDIO.playSfx("sail");
+        mochiSay(`🧭 Sailing to ${targetIsl.shortTitle}!`, "ow_sail_away", targetIsl.shortTitle);
+      } else if (state.mode === "sea") {
+        window.MochiSeaVoyage.setSeaTarget(state, sx, sy);
+        mapModal.classList.add("hidden");
+        AUDIO.playSfx("pop");
+      }
+      return;
+    }
+
     const scale = Math.min(bigMapCanvas.width / state.world.width, bigMapCanvas.height / state.world.height);
     const ox = (bigMapCanvas.width - state.world.width * scale) / 2;
     const oy = (bigMapCanvas.height - state.world.height * scale) / 2;
@@ -1721,7 +2405,8 @@
 
   function fastTravelTo(wx, wy, voiceId, text) {
     cancelFishing();
-    if (state.world.isMystery) sailBackToMainland();
+    state.mochi.riding = null;
+    if (state.mode === "sea" || state.world.isMystery || state.world.isFeatureIsland) sailBackToMainland();
     state.mochi.x = wx; state.mochi.y = wy;
     state.mochi.tx = wx; state.mochi.ty = wy;
     if (state.world.car?.occupied) { state.world.car.x = wx; state.world.car.y = wy; }
@@ -1786,13 +2471,96 @@
     });
     const recCount = Object.keys(save.recipesFound).filter((k) => save.recipesFound[k]).length;
     document.getElementById("bag-count-recipes").textContent = `${recCount}/${DATA.recipes.length}`;
+    const totalStamps = getTotalStampsCount();
+    const maxStamps = getTotalAvailableStamps();
+    const voyageBadge = document.getElementById("bag-count-voyage");
+    if (voyageBadge) voyageBadge.textContent = `${totalStamps}/${maxStamps}`;
 
     document.querySelectorAll(".drawer-tab").forEach((t) => {
       t.classList.toggle("active", t.dataset.bagtab === state.activeBagTab);
     });
 
     const grid = document.getElementById("bag-items-grid");
+    grid.classList.toggle("voyage-mode", state.activeBagTab === "voyage");
     grid.innerHTML = "";
+
+    if (state.activeBagTab === "voyage") {
+      // Section 1: Unlockable Boats
+      const boatsHeader = document.createElement("div");
+      boatsHeader.className = "voyage-section-title";
+      boatsHeader.innerHTML = `<span>⛵ My Boats</span><span class="explored-pill">Unlock with ⭐ or 💮</span>`;
+      grid.appendChild(boatsHeader);
+
+      const boatsGrid = document.createElement("div");
+      boatsGrid.className = "boat-cards-grid";
+      (DATA.boats || []).forEach((b) => {
+        const unlocked = b.id === "raft" || save.stars >= (b.unlockStars || 0) || totalStamps >= (b.unlockStamps || 0);
+        const selected = (save.selectedBoat || "raft") === b.id;
+        const card = document.createElement("div");
+        card.className = `boat-card${unlocked ? "" : " locked"}${selected ? " selected" : ""}`;
+        const reqText = unlocked
+          ? `${b.speedMult.toFixed(2).replace(/\.00$/, "")}x Speed`
+          : `🔒 ⭐${b.unlockStars} or 💮${b.unlockStamps}`;
+        card.innerHTML = `
+          <div class="boat-svg-wrap">${ART.getBoatSVG ? ART.getBoatSVG(b.id) : b.icon}</div>
+          <div class="boat-name">${b.icon} ${b.name}</div>
+          <div class="boat-meta">${reqText}</div>
+        `;
+        card.addEventListener("click", () => {
+          AUDIO.unlock();
+          if (!unlocked) {
+            AUDIO.playSfx("close");
+            mochiSay(`Need ⭐${b.unlockStars} or 💮${b.unlockStamps}!`, null);
+            return;
+          }
+          save.selectedBoat = b.id;
+          persistSave();
+          AUDIO.playSfx("sparkle");
+          mochiSay(`${b.icon} ${b.name} ready!`, null);
+          renderBagModal();
+          refreshHud();
+        });
+        boatsGrid.appendChild(card);
+      });
+      grid.appendChild(boatsGrid);
+
+      // Section 2: Island Stamp Album
+      const stampHeader = document.createElement("div");
+      stampHeader.className = "voyage-section-title";
+      stampHeader.innerHTML = `<span>💮 Island Stamp Album</span><span class="stamps-pill">${totalStamps}/${maxStamps}</span>`;
+      grid.appendChild(stampHeader);
+
+      const stampWall = document.createElement("div");
+      stampWall.className = "stamp-wall-grid";
+      const featureIds = (DATA.islands || []).filter((it) => it.id !== "mainland").map((it) => it.id);
+      featureIds.forEach((fid) => {
+        const isl = (DATA.islands || []).find((it) => it.id === fid);
+        if (!isl) return;
+        const stamps = Array.isArray(isl.stamps) ? isl.stamps : [];
+        const earnedCount = stamps.filter((st) => save.stamps[st.id]).length;
+        const box = document.createElement("div");
+        box.className = "stamp-island-box";
+        const chipsHtml = stamps.map((st) => {
+          const earned = Boolean(save.stamps[st.id]);
+          return `
+            <div class="stamp-chip ${earned ? "earned" : "locked"}" title="${st.desc || ""}">
+              <span style="font-size:20px">${st.icon}${earned ? " ✅" : ""}</span>
+              <span>${st.title}</span>
+            </div>
+          `;
+        }).join("");
+        box.innerHTML = `
+          <div class="stamp-island-header">
+            <span>${isl.icon} ${isl.shortTitle}</span>
+            <span class="tab-sub">${earnedCount}/${stamps.length}</span>
+          </div>
+          <div class="stamp-chips-row">${chipsHtml}</div>
+        `;
+        stampWall.appendChild(box);
+      });
+      grid.appendChild(stampWall);
+      return;
+    }
 
     if (state.activeBagTab === "recipes") {
       DATA.recipes.forEach((rec) => {
@@ -1883,6 +2651,73 @@
 
   // ==================== MAIN 60FPS SIMULATION LOOP ====================
   function updateSimulation() {
+    if (state.mode === "sea" && window.MochiSeaVoyage) {
+      const seaAct = window.MochiSeaVoyage.updateSea(state, keysDown, {
+        awardStars,
+        spawnBurst,
+        mochiSay,
+        triggerMochiReaction,
+        playSfx: AUDIO.playSfx,
+        landOnIsland,
+        save
+      });
+      if (window.MochiEventsDirector) {
+        window.MochiEventsDirector.updateEvents(state, eventsApi);
+      }
+      if (state.dynamicEvent && window.MochiEventsDirector) {
+        state.questTarget = window.MochiEventsDirector.getEventQuestTarget(state);
+      } else {
+        state.questTarget = null;
+      }
+      state.nearestAction = seaAct || null;
+
+      const modalsClosed = mapModal.classList.contains("hidden") && bagModal.classList.contains("hidden");
+      const vw = state.viewW;
+      const vh = state.viewH;
+      const zoom = state.camZoom || 1;
+      const boat = state.sea && state.sea.boat ? state.sea.boat : { x: state.cam.x, y: state.cam.y };
+
+      if (seaAct && modalsClosed) {
+        const bs = worldToScreen(seaAct.x != null ? seaAct.x : boat.x, seaAct.y != null ? seaAct.y : boat.y);
+        showContextActionBtn(
+          seaAct.icon || "⚓",
+          seaAct.label || `Land: ${seaAct.title || seaAct.islandId || "Island"}`,
+          () => ({ x: bs.x, y: bs.y - 68 * zoom })
+        );
+      } else {
+        hideContextActionBtn();
+      }
+
+      const seaW = window.MochiSeaVoyage.SEA_WIDTH || 4200;
+      const seaH = window.MochiSeaVoyage.SEA_HEIGHT || 3400;
+      const halfW = (vw / 2) / zoom;
+      const halfH = (vh / 2) / zoom;
+      const tcx = seaW <= halfW * 2 ? seaW / 2 : Math.max(halfW, Math.min(seaW - halfW, boat.x));
+      const tcy = seaH <= halfH * 2 ? seaH / 2 : Math.max(halfH, Math.min(seaH - halfH, boat.y));
+      state.cam.x += (tcx - state.cam.x) * 0.14;
+      state.cam.y += (tcy - state.cam.y) * 0.14;
+
+      const biomeChip = document.getElementById("hud-biome-chip");
+      if (biomeChip) biomeChip.textContent = "⛵ Open Sea";
+
+      if (state.mochi.speechTimer > 0) state.mochi.speechTimer--;
+      if (state.mochi.reactionTimer > 0 && --state.mochi.reactionTimer <= 0) state.mochi.reaction = null;
+      if (state.tapRing) {
+        state.tapRing.life -= 0.04;
+        if (state.tapRing.life <= 0) state.tapRing = null;
+      }
+      for (let i = state.particles.length - 1; i >= 0; i--) {
+        const p = state.particles[i];
+        p.x += p.vx; p.y += p.vy;
+        if (!p.symbol) p.vy += 0.12;
+        p.life -= 0.025;
+        if (p.life <= 0) state.particles.splice(i, 1);
+      }
+
+      AUDIO.setAmbienceState(state.weather === "windy" ? "sunny" : state.weather, 1.0);
+      return;
+    }
+
     const w = state.world;
     const m = state.mochi;
 
@@ -1894,10 +2729,15 @@
     if (keysDown.has("ArrowDown") || keysDown.has("KeyS")) ky += 1;
     if (kx !== 0 || ky !== 0) {
       cancelFishing();
-      const kd = Math.hypot(kx, ky);
-      const dest = clampTargetToWalkable(m.x + (kx / kd) * 90, m.y + (ky / kd) * 90);
-      m.tx = dest.x; m.ty = dest.y;
-      state.pendingInteraction = null;
+      if (m.riding && m.riding.type !== "slide" && window.MochiIslandGames) {
+        window.MochiIslandGames.dismountRide(state, islandGameApi, true);
+      }
+      if (!m.riding) {
+        const kd = Math.hypot(kx, ky);
+        const dest = clampTargetToWalkable(m.x + (kx / kd) * 90, m.y + (ky / kd) * 90);
+        m.tx = dest.x; m.ty = dest.y;
+        state.pendingInteraction = null;
+      }
     }
 
     const inCar = Boolean(w.car && w.car.occupied);
@@ -1909,11 +2749,95 @@
     const onIce = w.iceRink &&
       ((m.x - w.iceRink.x) ** 2) / (w.iceRink.rx ** 2) + ((m.y - w.iceRink.y) ** 2) / (w.iceRink.ry ** 2) <= 1;
 
+    if (onIce && !inCar && Math.hypot(m.vx, m.vy) > 2.2) {
+      w._iceSparkleTick = (w._iceSparkleTick || 0) + 1;
+      if (w._iceSparkleTick % 16 === 0) {
+        spawnBurst(m.x, m.y + 18, 2, ["❄️", "✨"]);
+      }
+      if ((w._iceVoiceCd || 0) <= 0) {
+        w._iceVoiceCd = 380;
+        mochiSay("⛸️ Wheee! Slippery ice!", "ow_ice_skate", "Wheee! Slippery ice! Look at me skate!");
+      }
+    }
+    if (w._iceVoiceCd > 0) w._iceVoiceCd--;
+
+    // Mainland Duck Pond auto-swim & frog-hop interaction!
+    if (w.duckPond) {
+      const dp = w.duckPond;
+      if (dp.frogHop > 0) dp.frogHop--;
+      if (dp.rewardCd > 0) dp.rewardCd--;
+      const inPond = !inCar &&
+        ((m.x - dp.x) ** 2) / ((dp.rx * 0.92) ** 2) + ((m.y - dp.y) ** 2) / ((dp.ry * 0.9) ** 2) <= 1;
+      if (inPond) {
+        if (!m.inDuckPond) {
+          m.inDuckPond = true;
+          dp.frogHop = 32;
+          AUDIO.playSfx("splash");
+          AUDIO.playSfx("quack");
+          triggerMochiReaction("giggle", 100);
+          spawnBurst(m.x, m.y - 10, 14, ["🦆", "🐸", "💦", "✨"]);
+          mochiSay("🦆 Splish splash! Duck pond!", "ow_duck_pond", "Splish splash! Swimming in the duck pond! Quack quack!");
+          if ((dp.rewardCd || 0) <= 0) {
+            dp.rewardCd = 380;
+            awardStars(2, dp.x, dp.y - 20);
+          }
+        }
+      } else if (m.inDuckPond) {
+        m.inDuckPond = false;
+        AUDIO.playSfx("splash");
+        spawnBurst(m.x, m.y + 8, 6, ["💧", "🫧"]);
+      }
+    }
+
+    // Mainland Sparkling Stream wading splash (between the 3 bridges!)
+    if (!w.isMystery && !w.isFeatureIsland && !inCar) {
+      if (w._streamSplashCd > 0) w._streamSplashCd--;
+      if (w._streamVoiceCd > 0) w._streamVoiceCd--;
+      if (m.y >= 440 && m.y <= 2680) {
+        const streamX = 2410 + Math.sin(m.y / 420) * 70;
+        const onBridge = (w.bridges || []).some(
+          (b) => Math.abs(m.x - b.x) <= b.w * 0.56 && Math.abs(m.y - b.y) <= b.h * 0.62
+        );
+        if (!onBridge && Math.abs(m.x - streamX) < 42 && m.moving && (w._streamSplashCd || 0) <= 0) {
+          w._streamSplashCd = 24;
+          AUDIO.playSfx("splash");
+          spawnBurst(m.x, m.y + 14, 6, Math.random() < 0.3 ? ["💧", "💦", "🐟"] : ["💧", "💦"]);
+          if ((w._streamVoiceCd || 0) <= 0) {
+            w._streamVoiceCd = 360;
+            mochiSay("💦 Splish splash! Cool stream!", "ow_stream_splash", "Splish splash! Cool stream water!");
+          }
+        }
+      }
+    }
+
+    // Update Mainland Landmark Animations (Lighthouse beam, Treehouse, Doghouse, Igloos)
+    if (w.lighthouse) {
+      if (w.lighthouse.beamMode > 0) w.lighthouse.beamAngle = (w.lighthouse.beamAngle || 0) + 0.024;
+      if (w.lighthouse.rewardCd > 0) w.lighthouse.rewardCd--;
+    }
+    if (w.treehouse) {
+      if (w.treehouse.shake > 0) w.treehouse.shake--;
+      if (w.treehouse.peekTimer > 0) w.treehouse.peekTimer--;
+      if (w.treehouse.rewardCd > 0) w.treehouse.rewardCd--;
+    }
+    if (w.doghouse) {
+      if (w.doghouse.pupPopTimer > 0) w.doghouse.pupPopTimer--;
+      if (w.doghouse.rewardCd > 0) w.doghouse.rewardCd--;
+    }
+    for (const s of w.shelters || []) {
+      if (s._rewardCd > 0) s._rewardCd--;
+    }
+
     const dx = m.tx - m.x;
     const dy = m.ty - m.y;
     const dist = Math.hypot(dx, dy);
 
-    if (dist > 5) {
+    if (m.riding) {
+      m.moving = false;
+      m.vx = 0;
+      m.vy = 0;
+      revealFogAround(m.x, m.y);
+    } else if (dist > 5) {
       m.moving = true;
       const step = Math.min(baseSpeed, dist);
       const desiredVx = (dx / dist) * step;
@@ -2025,7 +2949,7 @@
     }
 
     // Parabolic Jump (Mushroom Boing)
-    if (m.jumpZ > 0 || m.jumpVz !== 0) {
+    if (!m.riding && (m.jumpZ > 0 || m.jumpVz !== 0)) {
       m.jumpZ += m.jumpVz;
       m.jumpVz -= 0.85;
       if (m.jumpZ <= 0) { m.jumpZ = 0; m.jumpVz = 0; }
@@ -2055,19 +2979,28 @@
 
     if (w.piano) {
       if (w.piano.activeTimer > 0) w.piano.activeTimer--;
+      if (w.piano._voiceCd > 0) w.piano._voiceCd--;
       const pn = w.piano;
       if (Math.abs(m.x - pn.x) < pn.w / 2 && Math.abs(m.y - pn.y) < pn.h / 2 + 12) {
         const keyIdx = Math.max(0, Math.min(7, Math.floor(((m.x - (pn.x - pn.w / 2)) / pn.w) * 8)));
         if (pn.activeKey !== keyIdx || pn.activeTimer === 0) {
           pn.activeKey = keyIdx;
           pn.activeTimer = 22;
+          pn._streak = (pn._streak || 0) + 1;
           AUDIO.playSfx(`piano_${keyIdx}`);
           spawnBurst(m.x, m.y - 30, 3, ["♪", "♫", "✨"]);
+          if (pn._streak >= 4 && (pn._voiceCd || 0) <= 0) {
+            pn._streak = 0;
+            pn._voiceCd = 340;
+            spawnBurst(pn.x, pn.y - 40, 14, ["🎵", "🎶", "🌈", "⭐"]);
+            awardStars(1, pn.x, pn.y - 30);
+            mochiSay("🎹 La la la! Pretty song!", "ow_piano_melody", "La la la! What a pretty piano song!");
+          }
         }
       }
     }
 
-    if (w.soccer) {
+    if (w.soccer && w.soccer.ball) {
       const ball = w.soccer.ball;
       if (Math.hypot(m.x - ball.x, m.y - ball.y) < 46) {
         const ang = Math.atan2(ball.y - m.y, ball.x - m.x);
@@ -2158,13 +3091,16 @@
     }
 
     // Update Biome Label
-    if (!w.isMystery) {
+    if (!w.isMystery && !w.isFeatureIsland) {
       const bId = GEN.getBiomeAt(w, m.x, m.y);
       if (bId !== state.currentBiomeId) {
         state.currentBiomeId = bId;
         const b = DATA.biomes.find((bm) => bm.id === bId);
         if (b) document.getElementById("hud-biome-chip").textContent = `${b.icon} ${b.title}`;
       }
+    } else if (w.isFeatureIsland) {
+      const isl = (DATA.islands || []).find((it) => it.id === w.id);
+      document.getElementById("hud-biome-chip").textContent = `${isl?.icon || w.icon || "🏝️"} ${isl?.shortTitle || w.title}`;
     } else {
       document.getElementById("hud-biome-chip").textContent = `${w.theme.icon} ${w.title}`;
     }
@@ -2179,57 +3115,90 @@
 
     updateFishShadowsAndFishing();
 
+    if (w.isFeatureIsland && window.MochiIslandGames) {
+      window.MochiIslandGames.updateIslandGames(state, islandGameApi);
+    }
+    if (window.MochiEventsDirector) {
+      window.MochiEventsDirector.updateEvents(state, eventsApi);
+    }
+
     updateQuestTargetCoords();
 
-    // Nearest Contextual Action Bubble (placed cleanly below object; becomes urgent Pull! when a fish bites)
+    // Nearest Contextual Action Bubble (placed inside toddler-safe reach zone; becomes urgent Pull! when a fish bites)
     const modalsClosed = mapModal.classList.contains("hidden") && bagModal.classList.contains("hidden");
     const vw = state.viewW;
     const vh = state.viewH;
     const zoom = state.camZoom || 1;
+    const rideAnchor = (m.riding && m.riding.type !== "slide") ? getRideAnchorAndCamera(w, m.riding) : null;
 
     if (state.fishing) {
       state.nearestAction = null;
       if (state.fishing.phase === "biting" && modalsClosed) {
         const ms = worldToScreen(m.x, m.y);
-        ctxIcon.textContent = "🎣";
-        ctxLabel.textContent = "Pull!";
-        ctxBtn.style.left = `${Math.max(88, Math.min(vw - 88, ms.x + 115 * zoom))}px`;
-        ctxBtn.style.top = `${Math.max(105, Math.min(vh - 36, ms.y + 20))}px`;
-        ctxBtn.classList.add("urgent-pull");
-        ctxBtn.classList.remove("hidden");
+        showContextActionBtn(
+          "🎣",
+          "Pull!",
+          (safe) => {
+            const rightX = ms.x + 120 * zoom;
+            const x = rightX <= safe.maxX ? rightX : ms.x - 120 * zoom;
+            return { x, y: ms.y - 12 * zoom };
+          },
+          { urgentPull: true }
+        );
       } else {
-        ctxBtn.classList.remove("urgent-pull");
-        ctxBtn.classList.add("hidden");
+        hideContextActionBtn();
+      }
+    } else if (m.riding) {
+      state.nearestAction = null;
+      if (m.riding.type !== "slide" && modalsClosed) {
+        const ax = rideAnchor ? rideAnchor.btnWorldX : m.x;
+        const ay = rideAnchor ? rideAnchor.btnWorldY : (m.y + 64);
+        const rs = worldToScreen(ax, ay);
+        showContextActionBtn(
+          "🐾",
+          "Hop Off",
+          (safe) => ({ x: rs.x, y: rs.y + safe.btnH + 14 }),
+          { rideExit: true }
+        );
+      } else {
+        hideContextActionBtn();
       }
     } else {
-      ctxBtn.classList.remove("urgent-pull");
       state.nearestAction = findInteractiveAt(m.x, m.y, 145);
       if (state.nearestAction && modalsClosed) {
         const act = state.nearestAction;
         const ms = worldToScreen(m.x, m.y);
         const as = worldToScreen(act.x, act.y);
-        let sx = as.x;
-        let sy = as.y + 72 * zoom;
-        if (Math.abs(sx - ms.x) < 100 && Math.abs(sy - ms.y) < 70) {
-          sx = ms.x + (act.x >= m.x ? 116 : -116);
+        if (as.x > -40 && as.x < vw + 40 && as.y > 40 && as.y < vh + 40) {
+          showContextActionBtn(act.icon, act.label, (safe) => {
+            let sx = as.x;
+            let sy = as.y + Math.max(68, 74 * zoom);
+            // Near the bottom of the island (e.g. south piers), lift cleanly ABOVE the object instead of hugging the bottom edge!
+            if (sy > safe.maxBottom) {
+              sy = as.y - 42 * zoom;
+            }
+            if (Math.abs(sx - ms.x) < 100 && Math.abs(sy - ms.y) < 70) {
+              const prefRight = act.x >= m.x;
+              const altX = ms.x + (prefRight ? 124 : -124);
+              sx = (altX >= safe.minX && altX <= safe.maxX) ? altX : ms.x + (prefRight ? -124 : 124);
+            }
+            return { x: sx, y: sy };
+          });
+        } else {
+          hideContextActionBtn();
         }
-        if (sx > 75 && sx < vw - 75 && sy > 96 && sy < vh - 32) {
-          ctxIcon.textContent = act.icon;
-          ctxLabel.textContent = act.label;
-          ctxBtn.style.left = `${sx}px`;
-          ctxBtn.style.top = `${sy}px`;
-          ctxBtn.classList.remove("hidden");
-        } else ctxBtn.classList.add("hidden");
       } else {
-        ctxBtn.classList.add("hidden");
+        hideContextActionBtn();
       }
     }
 
-    // Smooth Camera Follow (zoom-aware clamping!)
+    // Smooth Camera Follow (steady on the active ride center so toddlers get zero camera wobble & a stationary Hop Off button!)
     const halfW = (vw / 2) / zoom;
     const halfH = (vh / 2) / zoom;
-    const tcx = w.width <= halfW * 2 ? w.width / 2 : Math.max(halfW, Math.min(w.width - halfW, m.x));
-    const tcy = w.height <= halfH * 2 ? w.height / 2 : Math.max(halfH, Math.min(w.height - halfH, m.y));
+    const focusX = rideAnchor ? rideAnchor.camX : m.x;
+    const focusY = rideAnchor ? rideAnchor.camY : m.y;
+    const tcx = w.width <= halfW * 2 ? w.width / 2 : Math.max(halfW, Math.min(w.width - halfW, focusX));
+    const tcy = w.height <= halfH * 2 ? w.height / 2 : Math.max(halfH, Math.min(w.height - halfH, focusY));
     state.cam.x += (tcx - state.cam.x) * 0.14;
     state.cam.y += (tcy - state.cam.y) * 0.14;
 
@@ -2363,6 +3332,35 @@
       if (offlinePill) offlinePill.classList.add("hidden");
     });
   }
+
+  // ==================== GLOBAL BRIDGE (PHASE 3/4/5) ====================
+  window.MochiGame = {
+    state,
+    save,
+    persistSave,
+    enterSeaMode,
+    landOnIsland,
+    awardStamp,
+    awardStars,
+    unlockTreasure,
+    mochiSay,
+    spawnBurst,
+    triggerMochiReaction,
+    refreshHud,
+    setQuest,
+    completeCurrentSituation,
+    openBagModal,
+    openMapArchipelago: () => {
+      state.mapViewMode = "archipelago";
+      mapModal.classList.remove("hidden");
+      renderMapModalUI();
+    },
+    triggerRandomEvent: (forcedId) => (
+      window.MochiEventsDirector
+        ? window.MochiEventsDirector.triggerRandomEvent(state, eventsApi, forcedId)
+        : triggerNextRandomSituation()
+    )
+  };
 
   // ==================== BOOT ====================
   RENDER.preloadAllSprites();

@@ -583,6 +583,55 @@
     return loader;
   }
 
+  function hasBundledMp3(voiceId) {
+    if (!voiceId) return false;
+    const manifest = window.MOCHI_VOICE_FILES;
+    if (manifest && typeof manifest.has === "function") {
+      return manifest.has(String(voiceId));
+    }
+    if (Array.isArray(manifest)) {
+      return manifest.includes(String(voiceId));
+    }
+    return true;
+  }
+
+  function lookupVoiceText(voiceId) {
+    const data = window.MOCHI_DATA;
+    if (!data || !voiceId) return "";
+    if (Array.isArray(data.commonVoices)) {
+      const hit = data.commonVoices.find((v) => v && v.id === voiceId);
+      if (hit && hit.text) return hit.text;
+    }
+    if (Array.isArray(data.distractors)) {
+      const hit = data.distractors.find((d) => d && d.voiceId === voiceId);
+      if (hit && hit.text) return hit.text;
+    }
+    if (Array.isArray(data.items)) {
+      for (const it of data.items) {
+        if (`ask_${it.id}` === voiceId) return it.askText;
+        if (`word_${it.id}` === voiceId) return it.wordText;
+        if (`react_${it.id}` === voiceId) return it.reactText;
+      }
+    }
+    return "";
+  }
+
+  function pickFriendlyEnglishVoice() {
+    try {
+      const voices = window.speechSynthesis ? window.speechSynthesis.getVoices() : [];
+      if (!voices || voices.length === 0) return null;
+      const enVoices = voices.filter((v) => /^en(-|_)/i.test(v.lang || ""));
+      const preferred = ["Samantha", "Aria", "Jenny", "Ana", "Karen", "Google US English", "Zira", "Ava", "Nicky"];
+      for (const name of preferred) {
+        const match = enVoices.find((v) => (v.name || "").includes(name));
+        if (match) return match;
+      }
+      return enVoices[0] || null;
+    } catch (_) {
+      return null;
+    }
+  }
+
   function speakFallback(text, token, maxWaitMs) {
     return new Promise((resolve) => {
       if (!window.speechSynthesis || !text || token !== voicePlayToken) return resolve(false);
@@ -590,10 +639,14 @@
       const done = (ok) => { if (!settled) { settled = true; resolve(ok); } };
       const timer = setTimeout(() => done(true), maxWaitMs);
       try {
-        const utter = new SpeechSynthesisUtterance(text);
+        const cleanText = String(text).replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, "").trim();
+        if (!cleanText) { clearTimeout(timer); return done(false); }
+        const utter = new SpeechSynthesisUtterance(cleanText);
         utter.lang = "en-US";
-        utter.rate = 0.96;
-        utter.pitch = 1.16;
+        const friendly = pickFriendlyEnglishVoice();
+        if (friendly) utter.voice = friendly;
+        utter.rate = 0.98;
+        utter.pitch = 1.15;
         utter.onend = () => { clearTimeout(timer); done(true); };
         utter.onerror = () => { clearTimeout(timer); done(false); };
         window.speechSynthesis.speak(utter);
@@ -619,8 +672,9 @@
   function playVoice(voiceId, fallbackText, options = {}) {
     stopVoice();
     const myToken = voicePlayToken;
-    const maxWaitMs = options.maxWaitMs || 3600;
+    const maxWaitMs = options.maxWaitMs || 3800;
     const volume = options.volume != null ? options.volume : 1.05;
+    const resolvedFallback = lookupVoiceText(voiceId) || fallbackText || "";
 
     return new Promise(async (resolve) => {
       let settled = false;
@@ -638,6 +692,13 @@
       try {
         const ctx = ensureContext();
         duckBgm(true);
+
+        // 0. If this voiceId has no pre-generated MP3 yet, speak immediately via Web Speech (zero 404s!)
+        const mp3Available = Boolean(voiceId) && !missingIds.has(voiceId) && hasBundledMp3(voiceId);
+        if (!mp3Available) {
+          await speakFallback(resolvedFallback, myToken, Math.max(2200, maxWaitMs));
+          return finish();
+        }
 
         // 1. NATIVE iPAD APP FAST PATH (AVAudioPlayer from bundled .app resources - zero latency, ignores mute!)
         const bridge = getNativeAudioBridge();
@@ -741,21 +802,21 @@
           audio.onended = cleanup;
           audio.onerror = async () => {
             if (myToken !== voicePlayToken) return cleanup();
-            await speakFallback(fallbackText, myToken, 1800);
+            await speakFallback(resolvedFallback, myToken, 2200);
             cleanup();
           };
           const p = audio.play();
           if (p && typeof p.catch === "function") {
             p.catch(async () => {
               if (myToken !== voicePlayToken) return cleanup();
-              await speakFallback(fallbackText, myToken, 1600);
+              await speakFallback(resolvedFallback, myToken, 2200);
               cleanup();
             });
           }
           return;
         }
 
-        await speakFallback(fallbackText, myToken, 1600);
+        await speakFallback(resolvedFallback, myToken, 2200);
         finish();
       } catch (_) {
         finish();
@@ -766,7 +827,7 @@
   function preload(voiceIds) {
     if (!Array.isArray(voiceIds) || isNativeApp()) return;
     voiceIds.forEach((id) => {
-      if (id && !bufferCache.has(id) && !missingIds.has(id)) {
+      if (id && !bufferCache.has(id) && !missingIds.has(id) && hasBundledMp3(id)) {
         loadBuffer(id).catch(() => {});
       }
     });
@@ -989,6 +1050,157 @@
         case "radar":
           tone(ctx, 784, 1046.5, 0.14, "sine", 0.14, 0);
           tone(ctx, 1046.5, 1318.5, 0.18, "sine", 0.13, 0.12);
+          break;
+        case "paddle":
+          noiseBurst(ctx, 0.2, 620, 0.12, 0, 0.9);
+          tone(ctx, 210, 120, 0.22, "sine", 0.08, 0.02);
+          break;
+        case "mine":
+          tone(ctx, 1318.5, 1396.9, 0.09, "triangle", 0.16, 0);
+          tone(ctx, 1760, 2093, 0.18, "sine", 0.14, 0.045);
+          break;
+        case "geyser":
+          noiseBurst(ctx, 0.42, 1150, 0.16, 0, 0.7);
+          noiseBurst(ctx, 0.3, 1850, 0.12, 0.08, 0.8);
+          tone(ctx, 180, 680, 0.36, "sine", 0.11, 0);
+          break;
+        case "cannon":
+          tone(ctx, 165, 58, 0.2, "sine", 0.26, 0);
+          noiseBurst(ctx, 0.14, 480, 0.16, 0, 0.9);
+          tone(ctx, 280, 760, 0.14, "sine", 0.15, 0.04);
+          break;
+        case "balloon_pop":
+          noiseBurst(ctx, 0.055, 2900, 0.22, 0, 1.4);
+          tone(ctx, 740, 180, 0.08, "sine", 0.18, 0);
+          break;
+        case "ice_bump":
+          tone(ctx, 1567.98, 1661.22, 0.11, "sine", 0.14, 0);
+          tone(ctx, 2349.32, 2217.46, 0.14, "triangle", 0.11, 0.025);
+          break;
+        case "radar_ping":
+          tone(ctx, 698.46, 698.46, 0.08, "sine", 0.12, 0);
+          break;
+        case "radar_ping_warm":
+          tone(ctx, 880, 880, 0.07, "sine", 0.13, 0);
+          tone(ctx, 1046.5, 1046.5, 0.09, "sine", 0.13, 0.08);
+          break;
+        case "radar_ping_hot":
+          tone(ctx, 1174.66, 1244.51, 0.065, "triangle", 0.15, 0);
+          tone(ctx, 1567.98, 1567.98, 0.085, "sine", 0.15, 0.07);
+          break;
+        case "dolphin":
+          tone(ctx, 1250, 2100, 0.12, "sine", 0.13, 0);
+          tone(ctx, 2100, 1500, 0.09, "sine", 0.11, 0.11);
+          tone(ctx, 1480, 2360, 0.14, "sine", 0.13, 0.19);
+          break;
+        case "whale":
+          tone(ctx, 175, 92, 0.72, "sine", 0.18, 0);
+          tone(ctx, 262, 138, 0.56, "triangle", 0.07, 0.06);
+          noiseBurst(ctx, 0.34, 1350, 0.1, 0.28, 0.8);
+          break;
+        case "shark_stalk":
+          // Playful cartoon "dun-dun!" tease before peekaboo shark leaps
+          tone(ctx, 110, 102, 0.14, "triangle", 0.18, 0);
+          tone(ctx, 123.5, 116, 0.16, "triangle", 0.2, 0.18);
+          noiseBurst(ctx, 0.14, 900, 0.09, 0.1, 1.0);
+          break;
+        case "shark_jump":
+          // Big splash + startled cartoon spring-boing + playful giggle!
+          noiseBurst(ctx, 0.34, 1450, 0.22, 0, 0.75);
+          tone(ctx, 220, 760, 0.18, "sine", 0.22, 0.02);
+          tone(ctx, 760, 320, 0.16, "triangle", 0.16, 0.16);
+          tone(ctx, 560, 880, 0.1, "sine", 0.13, 0.3);
+          tone(ctx, 640, 960, 0.1, "sine", 0.13, 0.39);
+          break;
+        case "whale_dive":
+          // Bubbly rumble as the friendly whale glides under Mochi's boat
+          tone(ctx, 155, 88, 0.45, "sine", 0.17, 0);
+          [0, 0.12, 0.24, 0.36].forEach((d, i) => {
+            tone(ctx, 320 + i * 75, 580 + i * 95, 0.09, "sine", 0.11, d);
+          });
+          noiseBurst(ctx, 0.35, 780, 0.11, 0.05, 0.9);
+          break;
+        case "whale_launch":
+          // Towering water spout + joyous ascending harp glissando!
+          noiseBurst(ctx, 0.65, 1300, 0.22, 0, 0.65);
+          noiseBurst(ctx, 0.45, 2200, 0.15, 0.1, 0.8);
+          tone(ctx, 180, 110, 0.45, "sine", 0.18, 0);
+          [392, 523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, i) => {
+            tone(ctx, f, f * 1.03, 0.28, "triangle", 0.14, 0.06 + i * 0.055);
+          });
+          break;
+        case "hot_spring":
+          // Warm soothing spa bubbles + cozy pentatonic chime!
+          [0, 0.11, 0.23, 0.36].forEach((d, i) => {
+            tone(ctx, 290 + i * 65, 520 + i * 85, 0.1, "sine", 0.1, d);
+          });
+          noiseBurst(ctx, 0.38, 680, 0.08, 0.02, 0.85);
+          [261.63, 329.63, 392.0, 523.25].forEach((f, i) => {
+            tone(ctx, f, f, 0.55, "sine", 0.1, 0.14 + i * 0.065);
+          });
+          break;
+        case "foghorn":
+          // Friendly cheerful lighthouse harbor horn + sparkle bell!
+          tone(ctx, 196, 194, 0.52, "triangle", 0.18, 0);
+          tone(ctx, 293.66, 291, 0.48, "sine", 0.12, 0.02);
+          tone(ctx, 783.99, 1046.5, 0.25, "sine", 0.13, 0.38);
+          break;
+        case "ship_bell":
+          // Bright nautical brass ship bell (ding-ding!)
+          [0, 0.18].forEach((d) => {
+            tone(ctx, 1174.66, 1168, 0.36, "triangle", 0.17, d);
+            tone(ctx, 2349.32, 2338, 0.22, "sine", 0.1, d);
+          });
+          break;
+        case "parrot":
+          // Playful pirate parrot squawk!
+          tone(ctx, 1250, 1950, 0.1, "sawtooth", 0.075, 0);
+          tone(ctx, 1950, 1180, 0.11, "sawtooth", 0.07, 0.09);
+          tone(ctx, 1380, 2120, 0.12, "triangle", 0.11, 0.22);
+          break;
+        case "turtle_pop":
+          tone(ctx, 340, 620, 0.11, "sine", 0.16, 0);
+          tone(ctx, 480, 820, 0.13, "sine", 0.14, 0.09);
+          noiseBurst(ctx, 0.12, 1100, 0.09, 0.04, 1.1);
+          break;
+        case "slide_whoosh":
+          // Glossy playful downward rainbow-slide whistle + sparkle pop!
+          tone(ctx, 980, 310, 0.56, "sine", 0.17, 0);
+          tone(ctx, 1320, 440, 0.48, "triangle", 0.08, 0.04);
+          noiseBurst(ctx, 0.44, 1750, 0.09, 0.02, 0.85);
+          break;
+        case "carousel_chime":
+          // Dreamy calliope / music-box merry-go-round chord!
+          [523.25, 659.25, 783.99, 1046.5, 783.99].forEach((f, i) => {
+            tone(ctx, f, f * 1.005, 0.24, "triangle", 0.11, i * 0.085);
+            tone(ctx, f * 2, f * 2, 0.16, "sine", 0.045, i * 0.085);
+          });
+          break;
+        case "ferris_bell":
+          // Starlight bell chime for Ferris wheel climb & sky summit!
+          [783.99, 987.77, 1174.66, 1567.98].forEach((f, i) => {
+            tone(ctx, f, f, 0.36, "sine", 0.12, i * 0.08);
+            tone(ctx, f * 2, f * 2, 0.18, "triangle", 0.05, i * 0.08);
+          });
+          break;
+        case "teacup_spin":
+          // Whimsical bubbly teacup twirl glissando!
+          [440, 554.37, 659.25, 880, 1108.73].forEach((f, i) => {
+            tone(ctx, f, f * 1.1, 0.12, "sine", 0.11, i * 0.045);
+          });
+          break;
+        case "swing_whoosh":
+          // Gentle breezy sky swing swoosh!
+          noiseBurst(ctx, 0.28, 1150, 0.08, 0, 0.8);
+          tone(ctx, 320, 560, 0.24, "sine", 0.08, 0.02);
+          break;
+        case "stamp_win":
+          [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+            tone(ctx, f, f, 0.32, "triangle", 0.15, i * 0.07);
+          });
+          [523.25, 659.25, 783.99, 1046.5].forEach((f) => {
+            tone(ctx, f, f, 0.5, "sine", 0.09, 0.32);
+          });
           break;
         case "piano_0":
         case "piano_1":

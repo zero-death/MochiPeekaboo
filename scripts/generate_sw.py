@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-CACHE_VERSION = "mochi-offline-v3-20261223"
+CACHE_VERSION = "mochi-offline-v6-20261225c"
 
 CORE_ASSETS = [
     "./",
@@ -15,9 +15,13 @@ CORE_ASSETS = [
     "./manifest.json",
     "./css/main.css",
     "./js/words_data.js",
+    "./js/voice_manifest.js",
     "./js/illustrations.js",
     "./js/audio_engine.js",
     "./js/world_gen.js",
+    "./js/sea_voyage.js",
+    "./js/island_games.js",
+    "./js/events_director.js",
     "./js/world_renderer.js",
     "./js/game.js",
 ]

@@ -41,6 +41,7 @@
           <button class="weather-btn" data-weather="rainy" type="button" title="Rainstorm Event!" aria-label="Rainy">🌧️</button>
           <button class="weather-btn" data-weather="windy" type="button" title="Windy Hat Chase!" aria-label="Windy">🍃</button>
           <button class="weather-btn" data-weather="night" type="button" title="Sleepy Night!" aria-label="Night">🌙</button>
+          <button id="btn-random-event" class="weather-btn random-ev-btn" type="button" title="Surprise Event!" aria-label="Surprise Event">🎲</button>
         </div>
       </div>
 
@@ -112,6 +113,11 @@
             <h2 id="map-modal-title" class="modal-title">Mochi's Paw Island</h2>
             <span id="map-explored-pill" class="explored-pill">20% Explored</span>
           </div>
+          <div class="map-view-toggle" role="group" aria-label="Map View">
+            <button class="map-view-btn active" data-mapview="island" type="button">🏝️ Island</button>
+            <button class="map-view-btn" data-mapview="archipelago" type="button">🧭 Sea Map</button>
+            <span id="map-stamps-pill" class="stamps-pill">💮 0/15</span>
+          </div>
           <button id="btn-close-map" class="modal-close-btn" type="button" aria-label="Close Map">✕</button>
         </div>
 
@@ -119,7 +125,7 @@
           <canvas id="big-map-canvas" width="640" height="440"></canvas>
         </div>
 
-        <div class="map-fast-travel">
+        <div id="map-island-bar" class="map-fast-travel">
           <button id="btn-travel-home" class="travel-pill" type="button">🏡 House</button>
           <button id="btn-travel-orchard" class="travel-pill" type="button">🎪 Berry Café</button>
           <button id="btn-travel-forest" class="travel-pill" type="button">⛺ Woods Gazebo</button>
@@ -128,6 +134,7 @@
           <button id="btn-travel-beach" class="travel-pill" type="button">🍦 Beach Pier</button>
           <button id="btn-travel-pier" class="travel-pill sail" type="button">⛵ Mystery Boat</button>
         </div>
+        <div id="map-archipelago-bar" class="map-archipelago-bar hidden"></div>
       </div>
     </div>
 
@@ -152,6 +159,10 @@
               <span>🍳 Dishes</span>
               <span id="bag-count-recipes" class="tab-sub">0/12</span>
             </button>
+            <button class="drawer-tab" data-bagtab="voyage" type="button">
+              <span>⛵ Boats &amp; Stamps</span>
+              <span id="bag-count-voyage" class="tab-sub">0/15</span>
+            </button>
           </div>
 
           <div class="modal-right-actions">
@@ -166,9 +177,13 @@
   </div>
 
   <script src="js/words_data.js"></script>
+  <script src="js/voice_manifest.js"></script>
   <script src="js/illustrations.js"></script>
   <script src="js/audio_engine.js"></script>
   <script src="js/world_gen.js"></script>
+  <script src="js/sea_voyage.js"></script>
+  <script src="js/island_games.js"></script>
+  <script src="js/events_director.js"></script>
   <script src="js/world_renderer.js"></script>
   <script src="js/game.js"></script>
 </body>

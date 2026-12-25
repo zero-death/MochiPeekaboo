@@ -1,34 +1,81 @@
-# 🐾 《Peekaboo Mochi! Open Island》项目交接文档（V3 混响配乐 + 精雕地标 + 情境突发事件版）
+# 🐾 《Peekaboo Mochi! Open Island》项目交接文档（V4 群岛航海与深度玩法版）
 
-> 本文档已同步更新至 **V3 试玩反馈精修版**（2026-12-22），彻底解决「声音干涩无背景音」、「空旷复制粘贴树林」、「缺乏明确目标与生活情境随机事件」三大问题。
-
----
-
-## 1. V3 核心升级亮点
-
-1. **温润混响人声 + 自适应童话背景音乐 + 自然环境白噪音（[audio_engine.js](file:///D:/MochiPeekaboo/js/audio_engine.js)）**：
-   * **人声与音效空间润色**：所有 **135 条**纯英文配音已切换为阿里云百炼 **`qwen3-tts-flash`（`Cherry` 芊悦）**（原 Edge-TTS 音频已备份至 `assets/audio/en_backup_edge_tts/`），并经过适配自然人声的轻度温暖 EQ + 轻木屋空气混响（`ConvolverNode`），彻底告别干涩机械感；小墨说话时背景音乐按实际语音时长自动平滑闪避（BGM Ducking）。
-   * **动态多轨童话背景音乐（BGM）**：内置实时卡林巴拇指琴（Kalimba）+ 尤克里里拨弦 + 拨奏贝斯，随天气自动切换为**晴日轻快漫步**、**雨天温柔马林巴**、**夜晚八音盒摇篮曲**（右上角 `🎵` 可一键开关）。
-   * **自然声景与脚步拟音**：下雨持续柔和粉红噪点雨声与远方闷雷、晴天林间鸟鸣、夜晚蟋蟀声、靠近南部海滩自动渐强的海浪声，以及草地/木板/雪地/敞篷车节奏脚步声。
-
-2. **精雕细琢地标岛屿（拒绝无意义复制树林）+ 全程清晰目标脚印指引（[world_gen.js](file:///D:/MochiPeekaboo/js/world_gen.js)、[world_renderer.js](file:///D:/MochiPeekaboo/js/world_renderer.js)）**：
-   * 精简为高密度手工地标大岛（`3800×3000`，仅保留 8 棵造型与果实各异的标志性果树），每走 3 秒就有独特手工建筑：
-     * **中心村庄**：透明切顶温馨小屋（床铺+衣柜）、门廊雨伞架（`☂️`）、小狗窝（`🏠🦴`）、露天双槽料理锅、天气奇遇许愿钟（`🔔`）。
-     * **西部农场咖啡馆**：红白条纹屋檐 **Berry Café**（避雨棚 + 蛋糕饼干台）、红色鲜奶谷仓（`🥛`）。
-     * **北部树屋森林**：木制六角避雨凉亭（`⛺`）、巨型橡树树屋、荷叶鸭子池塘、三色弹跳大蘑菇。
-     * **东北雪山 & 东部舞台 & 南部灯塔海滩**：圆顶冰屋（`🧊`）+ 溜冰场、紫罗兰音乐舞台棚 + 8 键彩虹大钢琴 + 足球场、红白灯塔 + 薄荷冰激凌车（`🍦`）+ 沙滩遮阳伞（`⛱️`）+ 红色敞篷车 + 钓鱼与随机神秘岛远航帆船（`⛵`）。
-   * **零阅读障碍目标指引**：顶部常驻 **图标公式任务卡**（如 `🌧️ ➔ ☂️ / 🏠`）+ 小墨头顶情境气泡 + 地面动态发光**金色猫爪脚印路线（`🐾`）**，点一下顶部任务卡即可重听英文提示并高亮目标。
-
-3. **生活化情境突发事件闭环（[game.js](file:///D:/MochiPeekaboo/js/game.js)）**：
-   * **🌧️ 突然下雨了（躲雨 / 找雨伞）**：闷雷+雨幕降临，语音提示 `"Uh-oh! Rain! Find an umbrella, or hide inside!"`，小墨淋雨发抖冒出 `[☂️ / 🏠!]` 气泡，金色脚印指向雨伞架，全岛 7 处屋檐亮起 `🏠 Hide Here!` 安全圈。拿到雨伞即**撑开粉色波点大伞挡雨**（雨水在伞顶弹跳），或跑进任意屋檐下抖干雨水；随后雨过天晴刷出**巨型彩虹拱门宝箱（`🌈 ➔ 🎁`）**！
-   * **🍃 起大风吹跑草帽（`🍃💨 ➔ 👒`）**：风线掠过草地，语音提示追回翻滚飞走的草帽并戴上！
-   * **☀️ 大太阳热浪（`☀️🥵 ➔ 🍦 / ⛱️`）**：小墨冒汗语音提示去海滩冰激凌车吃冰激凌、戴草帽或躲进遮阳伞乘凉！
-   * **🐶 迷路小狗找家（`🐶😢 ➔ 🏠🦴`）**：找到发抖的小狗，带回村庄狗窝团聚并加入巡游队！
-   * **🌙 天黑困了回屋睡觉（`🌙🥱 ➔ 🛏️`）** & **🍳 肚子饿了做苹果牛奶（`🍎 + 🥛 ➔ 🍳`）**！
-   * 左上角 `☀️ / 🌧️ / 🍃 / 🌙` 按钮或村庄许愿钟 `🔔` 均可随时立即体验上述任意情境事件！
+> 本文档已同步更新至 **V4 群岛航海与深度玩法正式收官版**（2026-12-24）。在完整保留 V3 亲子友好、零惩罚容错与温润混响配音配乐的基础上，全面升级为 **5 岛开放群岛 + 真实划船航海 + 4 座专属小游戏特色岛 + 16 个陆海真随机事件 + 船坞与 12 枚印章收集体系**。
 
 ---
 
-## 2. 试玩入口
-* **电脑本机**：`http://127.0.0.1:8090/`
-* **iPad 局域网**：`http://192.168.3.129:8090/`（或双击 `2_Start_iPad_Game_8090.bat`）
+## 1. V4 核心升级亮点
+
+### 1.1 真实「划船 / 航海大海域」系统（[js/sea_voyage.js](file:///d:/MochiPeekaboo/MochiPeekaboo/js/sea_voyage.js)）
+- **开放群岛海域（`4200 × 3400`）**：将主岛（Paw Island）与 4 座微缩特色岛屿连为一体，每座岛配有专属灯塔/地标、停泊码头光圈与印章进度徽章。
+- **双模式无缝切换（`island` ⇄ `sea`）**：在任意岛屿码头扬帆出海或从群岛地图点击 `🧭 Sail` 即可下水划船；支持触屏/鼠标点击拖动与 WASD/方向键控制，伴随船桨交替划动、波浪起伏、V 型水花尾迹与轻柔划桨水声（`paddle`）。
+- **亲子贴心航海与靠岸**：
+  - 设定导航目标岛后，海面出现发光海流指示箭头 + 屏幕边缘罗盘气泡引导方向，顶部任务卡同步显示 `⛵ ➔ <目标岛>`。
+  - 驶近目标岛停泊区可一键靠岸或平稳自动登岛；同时在地图中保留 `✨ Fast Sail` 快捷直达，照顾低龄宝宝。
+- **丰富海面互动**：4 条连接各岛的洋流加速带（`1.5×`）、漂流瓶/海星/贝壳/木桶拾取物、伴游跃水海豚、喷水撒星鲸鱼，以及 Q 弹无惩罚的彩色泡泡礁石与小漩涡。
+- **4 艘成长解锁船只（[js/words_data.js](file:///d:/MochiPeekaboo/MochiPeekaboo/js/words_data.js)、[js/illustrations.js](file:///d:/MochiPeekaboo/MochiPeekaboo/js/illustrations.js)）**：
+  1. `raft`（🪵 Cozy Raft，默认解锁，`1.0×` 速度）
+  2. `rowboat`（🚣 Sunny Rowboat，10 ⭐ 或 2 💮 解锁，`1.25×` 速度）
+  3. `sailboat`（⛵ Rainbow Sailboat，25 ⭐ 或 5 💮 解锁，`1.5×` 速度）
+  4. `speedboat`（🚤 Bubble Speedboat，45 ⭐ 或 9 💮 解锁，`1.8×` 速度）
+
+### 1.2 4 座差异化特色岛屿 & 12 枚印章小游戏（[js/world_gen.js](file:///d:/MochiPeekaboo/MochiPeekaboo/js/world_gen.js)、[js/island_games.js](file:///d:/MochiPeekaboo/MochiPeekaboo/js/island_games.js)、[js/world_renderer.js](file:///d:/MochiPeekaboo/MochiPeekaboo/js/world_renderer.js)）
+每座特色岛均为独立地形配色、独立地标建筑与独立状态缓存（离岛再返保留进度），各自包含 3 枚印章（共 12 枚）：
+1. **🌋 Crystal Volcano Isle（火山宝石岛）**
+   - 6 处红/蓝/黄发光水晶矿脉敲击采矿（`volcano_crystals`）
+   - 3 色火山图腾祭坛集齐水晶点亮烟花宝箱（`volcano_totem`）
+   - 3 处热泉间歇喷泉弹射吃空中浮星 + Q 弹滚石赛道夺黄金矿石（`volcano_gold`）
+2. **🍭 Candy Bakery Isle（糖果烘焙岛）**
+   - 草莓河与华夫饼桥、巨型姜饼甜点屋图标公式甜点订单（完成 3 单获 `candy_orders`）
+   - 3 个棉花糖大跳床空中连跳吃彩虹星（`candy_jump`）
+   - 彩虹糖果转盘机匹配色块掉糖果雨（`candy_wheel`）
+3. **❄️ Aurora Glacier Isle（极光冰川岛）**
+   - 动态极光天幕 + 冰壶滑道靶场推冰壶入靶（`glacier_curling`）
+   - 雪地滚雪球越滚越大拼成巨型雪人开礼盒（`glacier_snowman`）
+   - 企鹅音乐冰池靠近共舞撒冰晶星（`glacier_penguins`）
+4. **🏴‍☠️ Sunken Ship Cove（沉船秘境礁）**
+   - 搁浅木质海盗船甲板泡泡大炮击破海面飘动气球靶（`pirate_cannon`）
+   - 冷暖声呐罗盘寻宝（蓝➔黄➔红渐快滴答提示 + 挖宝，`pirate_sonar`）
+   - 荧光蘑菇林 3 步记忆音符阵（零惩罚重播演示，`pirate_mushrooms`）
+
+### 1.3 16 个陆海真随机事件导演（[js/events_director.js](file:///d:/MochiPeekaboo/MochiPeekaboo/js/events_director.js)）
+- 取代旧版硬编码循环，采用**加权防连重**策略并按当前模式（陆地/海上）与岛屿自动筛选；点击 HUD 顶部 `🎲`（`#btn-random-event`）或控制台 `window.MochiGame.triggerRandomEvent(id)` 均可随时触发。
+- **保留 6 个经典陆地情境事件**：`rainstorm`、`windy_hat`、`hot_sun`、`lost_puppy`、`cook_smoothie`、`sleepy_night`。
+- **新增 7 个跨岛陆地随机事件**：`crab_thief`（螃蟹偷金果）、`meteor_shower`（流星雨许愿星）、`balloon_airdrop`（彩虹气球空投）、`picnic_scatter`（拾回吹散野餐）、`music_simon`（岛屿音符派对）、`bottle_treasure`（漂流瓶藏宝点）、`firefly_mist`（萤火虫迷雾寻猫头鹰）。
+- **新增 3 个海上航行专属事件**：`dolphin_rings`（海豚穿环竞速）、`whale_fountain`（鲸鱼喷水星箱）、`bubble_whirlpool`（泡泡漩涡采海星）。
+
+### 1.4 群岛导航 UI、船坞印章墙与 PWA 离线同步（[index.html](file:///d:/MochiPeekaboo/MochiPeekaboo/index.html)、[css/main.css](file:///d:/MochiPeekaboo/MochiPeekaboo/css/main.css)、[sw.js](file:///d:/MochiPeekaboo/MochiPeekaboo/sw.js)）
+- **大地图模态框**：支持 `🏝️ Island` / `🧭 Sea Map` 一键切换，顶部展示总印章进度（`💮 X/12`），底部 5 岛卡片支持 `🧭 Sail` 导航出海与 `✨ Fast Sail` 直达。
+- **背包新增「⛵ Boats & Stamps」Tab**：内置 4 艘船只矢量 SVG 展示、解锁与切换，以及 4 岛 12 枚印章收集墙。
+- **存档与音频兼容**：保留原有 135 条 `qwen3-tts-flash`（`Cherry`）温润混响英文语音与多轨动态 BGM，新增 12 种 V4 专属音效（`paddle/mine/geyser/cannon/balloon_pop/ice_bump/radar_ping*/dolphin/whale/stamp_win`）；旧版 `localStorage` 存档自动平滑兼容至 V4 字段；Service Worker 已同步升级至 `mochi-offline-v4-20261224`（19 项核心资源 + 135 条离线语音）。
+
+---
+
+## 2. 脚本架构与加载顺序（`index.html`）
+
+1. [js/words_data.js](file:///d:/MochiPeekaboo/MochiPeekaboo/js/words_data.js) (`window.MOCHI_DATA`) — 词汇、5 岛元数据、4 艘船只、15 种特色宝物、16 项随机事件目录
+2. [js/illustrations.js](file:///d:/MochiPeekaboo/MochiPeekaboo/js/illustrations.js) (`window.MOCHI_ART`) — 物品与 4 艘船只 SVG 绘制
+3. [js/audio_engine.js](file:///d:/MochiPeekaboo/MochiPeekaboo/js/audio_engine.js) (`window.MochiAudio`) — 混响人声、自适应 BGM、自然声景与 V4 音效
+4. [js/world_gen.js](file:///d:/MochiPeekaboo/MochiPeekaboo/js/world_gen.js) (`window.MochiWorldGen`) — 主岛与 4 座特色岛屿生成与持久缓存
+5. [js/sea_voyage.js](file:///d:/MochiPeekaboo/MochiPeekaboo/js/sea_voyage.js) (`window.MochiSeaVoyage`) — 开放海域航行、划船物理、海洋交互与大/小海图渲染
+6. [js/island_games.js](file:///d:/MochiPeekaboo/MochiPeekaboo/js/island_games.js) (`window.MochiIslandGames`) — 4 座特色岛屿 12 枚印章专属小游戏引擎
+7. [js/events_director.js](file:///d:/MochiPeekaboo/MochiPeekaboo/js/events_director.js) (`window.MochiEventsDirector`) — 16 个陆/海随机事件导演、交互与叠加渲染
+8. [js/world_renderer.js](file:///d:/MochiPeekaboo/MochiPeekaboo/js/world_renderer.js) (`window.MochiWorldRenderer`) — 主岛/4 特色岛/海域统一 2.5D 渲染与极光/声呐特效
+9. [js/game.js](file:///d:/MochiPeekaboo/MochiPeekaboo/js/game.js) (`window.MochiGame`) — 主循环、输入、HUD/模态框交互、存档与调试接口
+
+---
+
+## 3. V4 端到端实测与收官结论（2026-12-24）
+
+- **静态语法校验**：全部 10 个 `js/*.js` 与 `sw.js` 均通过 `node --check`（0 错误）。
+- **真机无头浏览器全链路实测（`1280×800` & iPad 横屏 `1024×768`）**：
+  - **运行健康度**：`0` 控制台错误、`0` 页面未捕获异常、`0` 网络失败请求（无任何 404）。
+  - **全链路覆盖**：主岛启动与 HUD 随机事件按钮（`#btn-random-event`）➔ 群岛大地图切换与导航出海 ➔ 真实划船移动、尾迹、海洋事件（`dolphin_rings` / `whale_fountain` / `bubble_whirlpool`）与靠岸登岛 ➔ 4 座特色岛屿（`volcano` / `candy` / `glacier` / `pirate`）专属渲染与小游戏互动 ➔ 7 个新增陆地事件逐一渲染验证 ➔ 船坞 4 船 SVG 与 12 枚印章墙布局验证。
+  - **收官回归修复**：修复了 `#btn-random-event` 误触 `.weather-btn` 监听、出海时清除陆地事件并切换为航海目标任务卡、大地图/背包模态框顶栏单行对齐，以及 `1024×768` iPad 横屏下右侧 `🎵` 按钮防裁切，复测全部通过。
+
+---
+
+## 4. 试玩入口
+
+- **电脑本机**：`http://127.0.0.1:8090/`
+- **启动局域网服务**：运行 `python -u scripts\lan_server.py`（或双击 `2_Start_iPad_Game_8090.bat`），iPad/手机访问控制台输出的局域网 `http://<本机IP>:8090/` 即可离线畅玩。
